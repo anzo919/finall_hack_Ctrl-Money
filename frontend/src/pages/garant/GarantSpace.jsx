@@ -7,6 +7,7 @@ import {
 import api, { apiError, fieldErrors } from '../../lib/api'
 import { useApi } from '../../hooks/useApi'
 import { formatTND } from '../../lib/format'
+import { ContractsToSign } from './ContractsToSign'
 
 function Application({ garant, onChange }) {
   const toast = useToast()
@@ -110,6 +111,7 @@ export function GarantSpace() {
         <Application garant={g} onChange={profile.setData} />
       ) : (
         <>
+          <ContractsToSign onSigned={profile.reload} />
           {pending.length > 0 && (
             <section aria-label="Demandes reçues" className="grid gap-5 md:grid-cols-2">
               {pending.map((r) => (

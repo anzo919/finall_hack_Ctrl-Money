@@ -59,6 +59,7 @@ Every demo account uses the password `demo1234`. The login page also has one-cli
 | 22 111 222 | Sarah Ben Salah, weaver in Kairouan, fresh profile | Borrower |
 | 98 765 432 | Ahmed Ben Ali, active garant | Garant |
 | 70 000 001 | Leila, agent at Enda Tamweel | Lender agent |
+| 70 000 003 | Sami, back-office at Enda Tamweel (validates payments) | Lender agent |
 | 70 000 002 | Karim, agent at Taysir | Lender agent |
 | 71 000 001 | Association Solidarité Kairouan | Organisation |
 | 22 333 444 | Amel, coordinator of the weavers' cooperative group | Borrower |
@@ -75,10 +76,18 @@ Every demo account uses the password `demo1234`. The login page also has one-cli
 2. The AI analysis builds her activity map. She confirms the extracted facts and her score rises.
 3. On **Mes garants** she asks Ahmed (98765432) to be her garant. **Ahmed** accepts on his garant page.
 4. On **Mon groupe** Sarah joins the weavers' cooperative. Her score rises again.
-5. On **Mes demandes** Sarah applies to Enda Tamweel.
-6. **Leila** (70000001) opens the full file: score breakdown, map, facts, documents, garant, group, Kashy and bank. She approves and disburses to Kashy.
-7. Sarah repays her first installment.
-8. The **Association** (71000001) runs the month's allocation. The pool funds the Kairouan social requests in priority order, skipping any it can't cover in full. With the seed's 7 950 TND it funds Mohamed (4 500) and Youssef (2 200). Fatma's 3 000 TND request waits for next month.
+5. On **Mes demandes** Sarah applies to Enda Tamweel. Her tracker shows 7 steps and the date the decision is due (5 days, or 3 for a renewal).
+6. **Leila** (70000001) opens the file and runs the instruction:
+   - plans the visit (Sarah sees the date), marks it done, writes the morality check and the analysis (Sarah never sees these notes)
+   - writes her opinion (amount, months, conditions) and presents the file to the committee
+7. Leila records the committee decision with its minutes:
+   - **Ajournement**: Sarah sees what to add, adds it and replies. The file goes back to instruction with a new 3-day deadline.
+   - **Accord**: for example 7 000 TND over 20 months instead of the 8 000 / 24 asked.
+   - **Refus**: Sarah sees only the message written for her.
+8. Sarah accepts the offer and signs the contract. **Ahmed** signs it too, as her garant, on his garant page.
+9. **Sami** (70000003) validates the payment. Leila can't: the agent who decided can't also release the money. The 7 000 TND land on Sarah's Kashy and her schedule starts.
+10. Sarah repays her first installment.
+11. The **Association** (71000001) runs the month's allocation. The pool funds the Kairouan social requests in priority order, skipping any it can't cover in full. With the seed's 7 950 TND it funds Mohamed (4 500) and Youssef (2 200). Fatma's 3 000 TND request waits for next month.
 
 ## Checks
 

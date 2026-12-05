@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from credit.models import CreditRequest, Institution, Offer
-from credit.services import build_file
+from credit.services import build_file, event as credit_event
 from guarantees.models import GarantDocument, GarantProfile, GroupMembership, GuaranteeGroup
 from integrations import kashy_client
 from profiles.models import get_profile
@@ -39,6 +39,7 @@ PEOPLE = [
     ('71000001', 'Association', 'Solidarité Kairouan', 'org', 'Kairouan', ''),
     ('70000001', 'Leila', 'Agent Enda', 'lender_agent', 'Kairouan', ''),
     ('70000002', 'Karim', 'Agent Taysir', 'lender_agent', 'Kairouan', ''),
+    ('70000003', 'Sami', 'Back-office Enda', 'lender_agent', 'Kairouan', ''),  # validates payments (second level)
 ]
 
 INSTITUTIONS = [
@@ -82,6 +83,8 @@ class Command(BaseCommand):
             users[first] = u
         users['Leila'].institution = institutions['ET']
         users['Leila'].save(update_fields=['institution'])
+        users['Sami'].institution = institutions['ET']
+        users['Sami'].save(update_fields=['institution'])
         users['Karim'].institution = institutions['TM']
         users['Karim'].save(update_fields=['institution'])
 
@@ -127,10 +130,11 @@ class Command(BaseCommand):
             u = users[first]
             self._link_kashy(u, identity=True)
             if not u.credit_requests.exists():
-                CreditRequest.objects.create(
+                req = CreditRequest.objects.create(
                     borrower=u, amount=Decimal(amount), duration_months=12, purpose=purpose, social=True,
                     funding_source='pool', urgency=urgency, local_impact=impact, consent_at=timezone.now(),
                     file_snapshot=build_file(u))
+                credit_event(req, 'SUBMITTED', 'Demande envoyée', u)
 
         for u in users.values():
             if u.role == 'borrower':

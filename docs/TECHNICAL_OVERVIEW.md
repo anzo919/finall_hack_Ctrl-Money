@@ -10,7 +10,7 @@ Five kinds of account share one platform:
 | **Garant** | Validated person who accepts or declines guarantee requests within a capacity. |
 | **Guarantee Group** | Borrowers who pool their scores. It is not an account: a group belongs to its coordinator and has members. |
 | **Organisation** | Donates to the regional monthly pool and runs its allocation. |
-| **Lender agent** | Works for one institution (Enda, Taysir, Advans). Reviews files, approves or rejects, disburses. |
+| **Lender agent** | Works for one institution (Enda, Taysir, Advans). Instructs files, records the committee decision, validates payments (a second agent). |
 
 ## Stack
 
@@ -88,17 +88,32 @@ With `JOBS_ASYNC=False` (used in tests), jobs run inline.
 
 ## Credit flow
 
+The stages follow the financing procedure of a Tunisian IMF:
+
 ```
-SUBMITTED ─(agent opens file)→ EVALUATING ─→ APPROVED ─→ DISBURSED
-                                   └──────→ REJECTED
+SUBMITTED ─(agent opens file)→ INSTRUCTION ─→ PRE_COMMITTEE ─┬─ accord ──────→ OFFER ─→ CONTRACT ─→ PAYMENT ─→ DISBURSED ─→ CLOSED
+                                   ▲                         ├─ ajournement → POSTPONED ─(client replies)─┘ back to INSTRUCTION
+                                   └─────────────────────────┘└─ refus ──────→ REJECTED
+                                                    OFFER ─(client declines)→ WITHDRAWN
 ```
 
-- The borrower must give consent. On submission, `credit.services.build_file` freezes the file into `file_snapshot`: score with the institution's weights, facts, activity map, documents, garant, group, Kashy summary and bank report.
-- A guarantee or group added later strengthens the next request, not this one.
-- `disburse` credits the Kashy wallet (mocked) and creates the installment schedule.
-- `repay` debits Kashy, marks the next installment paid and recomputes the score.
+| Stage | Who acts | What happens |
+|---|---|---|
+| SUBMITTED | client | Consent given. `build_file` freezes the file into `file_snapshot`: score with the institution's weights, facts, activity map, documents, garant, group, Kashy summary and bank report. Eligibility is checked on submit. The decision is due in 5 days, or 3 for a renewal (a previous funded request at the same institution). |
+| INSTRUCTION | agent | Visit (date shown to the client), morality check, analysis. Notes stay internal. |
+| PRE_COMMITTEE | agent | Opinion: proposed amount, months and conditions. Needs the visit done and both notes. |
+| committee | agent | Decision with minutes (PV). `accord` sets the approved terms (they default to the opinion). `refus` needs a message for the client. `ajournement` needs the list of items to add. |
+| OFFER | client | Accepts or declines the approved terms. On accept, the signers are fixed: the client plus every garant whose guarantee was accepted. |
+| CONTRACT | client + garants | Each signer confirms they read the contract. The last signature moves the request to PAYMENT. |
+| PAYMENT | second agent | Four-eyes: the agent who recorded the decision can't validate. Due within 24 h. Validation calls `disburse`. |
+| DISBURSED | — | `disburse` credits Kashy (mocked) with the approved amount and creates the schedule. `repay` debits Kashy, marks the next installment paid and recomputes the score. The last payment moves the request to CLOSED. |
 
-Social requests (`social=True`, at most 10 000 TND) have no institution and wait for the pool.
+- A guarantee or group added later strengthens the next request, not this one. A client reply after an ajournement refreshes `file_snapshot`.
+- **Client view vs internal view.** `request_public` gives the client the status, a 7-step `timeline` (done / current / attention / failed / upcoming), the visit date, `client_message`, `requested_items`, the approved terms, the signers and the public events. `request_lender` adds the file, the notes, the opinion, the minutes, who decided and validated, the SLA and the full journal, internal events included.
+- **Journal.** `CreditEvent` records every step with its actor and a `public` flag. The client sees only public events, without agent names.
+- **SLA.** `services.sla(req)` returns the deadline for the current stage (`decision_due` until the committee, 24 h after the contract for the payment). The lender queue shows it on each row.
+
+Social requests (`social=True`, at most 10 000 TND) have no institution. They stay SUBMITTED until the monthly pool allocation, which records the accord and disburses them directly. Their tracker has 3 steps.
 
 ## Solidarity pool
 
@@ -123,8 +138,8 @@ All routes are under `/api/`. Every route except register, login and health need
 | Garant | `garant/profile/`, `garant/documents/`, `garant/submit/`, `garant/requests/`, `garant/requests/<id>/<accept\|decline>/` |
 | Guarantees | `guarantees/requests/`, `guarantees/requests/<id>/cancel/` |
 | Groups | `groups/mine/`, `groups/<id>/invite/`, `groups/<id>/join/` |
-| Credit | `offers/recommended/`, `credit/requests/`, `credit/requests/<id>/`, `credit/requests/<id>/repay/` |
-| Lender | `lender/requests/`, `lender/requests/<id>/`, `lender/requests/<id>/<approve\|reject\|disburse>/` |
+| Credit | `offers/recommended/`, `credit/requests/`, `credit/requests/<id>/`, `credit/requests/<id>/repay/`, `credit/requests/<id>/<reply\|accept-offer\|decline-offer\|sign>/`, `credit/contracts/` (garant), `credit/contracts/<id>/sign/` |
+| Lender | `lender/requests/`, `lender/requests/<id>/` (opening it starts the instruction), `lender/requests/<id>/<instruction\|opinion\|committee\|validate-payment>/` |
 | Solidarity | `solidarity/pools/current/?region=`, `solidarity/pools/<id>/donate/`, `solidarity/pools/<id>/allocate/` (org only) |
 
 Throttles follow the Optiflows set: `login`, `token_refresh`, `burst_*`, `read_user`, and `heavy` for uploads.
@@ -137,12 +152,14 @@ Throttles follow the Optiflows set: `login`, `token_refresh`, `burst_*`, `read_u
   - `authSession.js`
   - `format.js` (TND, dates, phones)
   - `constants.js`
+  - `credit.js`: active statuses, status badges, `currentRequest`
 - **`context/AuthContext.jsx`:** user bootstrap, `login`, `register`, `logout`, and `homeFor(role)`.
 - **`hooks/`:** `useApi` (GET + reload) and `useJobPoll`.
 - **`pages/`:**
   - `public/`: landing, login with demo accounts, register
-  - `borrower/`: dashboard, 4-step onboarding wizard, documents, garants, group, requests
-  - `garant/`, `lender/`, `org/`, `shared/Solidarity.jsx`
+  - `borrower/`: dashboard, 4-step onboarding wizard, documents, garants, group, requests. `RequestStage.jsx` is the card for the current stage: postponed reply, offer, contract, payment, repayments.
+  - `lender/`: queue grouped by stage with SLA badges; `LenderWorkflow.jsx` holds the instruction, opinion, committee and payment forms, the internal record and the journal
+  - `garant/` (including `ContractsToSign.jsx`), `org/`, `shared/Solidarity.jsx`
   - `RoleLayout.jsx`: navigation for each role and the route guards
 
 ## Moving beyond the demo

@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from credit.models import CreditRequest
-from credit.services import disburse
+from credit.services import disburse, event
 from scoring.services import latest_score
 
 from .models import PoolAllocation
@@ -26,7 +26,7 @@ def priority(req) -> float:
 
 def candidates(pool):
     qs = CreditRequest.objects.filter(
-        social=True, status__in=('SUBMITTED', 'EVALUATING'), borrower__region=pool.region, allocation__isnull=True,
+        social=True, status='SUBMITTED', borrower__region=pool.region, allocation__isnull=True,
     ).select_related('borrower')
     return sorted(qs, key=lambda r: (-priority(r), r.created_at))
 
@@ -39,12 +39,14 @@ def allocate(pool, actor):
         if req.amount > remaining:
             continue
         PoolAllocation.objects.create(pool=pool, credit_request=req, amount=req.amount, rank=rank, priority=priority(req))
-        req.status = 'APPROVED'
         req.funding_source = 'pool'
+        req.decision = 'accord'
+        req.approved_amount, req.approved_months = req.amount, req.duration_months
         req.decided_by = actor
-        req.decided_at = req.evaluated_at = timezone.now()
-        req.decision_note = f'Financé par le fonds de solidarité {pool.region} ({pool.month:%m/%Y}).'
+        req.decided_at = timezone.now()
+        req.client_message = f'Financé par le fonds de solidarité {pool.region} ({pool.month:%m/%Y}).'
         req.save()
+        event(req, 'OFFER', f'Retenue par le fonds de solidarité (rang {rank})', actor)
         disburse(req, actor)
         remaining -= req.amount
         funded.append(req)

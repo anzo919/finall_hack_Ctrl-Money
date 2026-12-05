@@ -26,6 +26,8 @@ Before changing product behaviour, APIs or the score, read `docs/TECHNICAL_OVERV
   - Kashy and the bank are mocks in `integrations/kashy_client.py` and `integrations/bank_client.py`.
   - Replace the inside of those modules to connect the real services. Callers don't change.
 - **A credit file is frozen at submission.** `CreditRequest.file_snapshot` is what the lender decided on. Don't rebuild it from live data.
+- **The IMF's internal work never reaches the client.** `credit.views.request_public` is the client's view of a request. Never add the visit, morality or analysis notes, the agent's opinion, the committee minutes or agent names to it. The client sees the visit date, the message written for them (`client_message`), the items to add, the approved terms and the signers. Internal events are recorded with `event(..., public=False)`.
+- **Credit stages move only through `credit.services`.** Each function checks the current stage with `_require`. Keep the four-eyes rule: the agent who recorded the committee decision can't validate the payment.
 - **Audit what matters.** Call `common.models.audit(...)` for each of these:
   - decisions
   - guarantees

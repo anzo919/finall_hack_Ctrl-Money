@@ -6,6 +6,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { useApi } from '../../hooks/useApi'
 import { ACTION_ROUTES } from './actions'
+import { currentRequest } from '../../lib/credit'
 
 export function Dashboard() {
   const { user } = useAuth()
@@ -18,13 +19,24 @@ export function Dashboard() {
   if (score.loading && !score.data) return <Loading />
   if (score.error) return <Alert tone="error">{score.error}</Alert>
   const s = score.data
-  const open = requests.data?.find((r) => !['REJECTED'].includes(r.status))
+  const open = currentRequest(requests.data)
   const steps = [...s.next_steps].sort((a, b) => a.done - b.done).slice(0, 4).map((x) => ({ label: x.title, done: x.done }))
   const delta = s.previous != null ? s.score - s.previous : null
   const eligible = offers.data?.offers.filter((o) => o.eligible) ?? []
+  const todo = open && {
+    POSTPONED: ['Le comité demande un complément', 'Ajoutez les documents demandés et répondez pour relancer votre demande.'],
+    OFFER: ['Votre crédit est accordé !', 'Consultez l’offre et acceptez-la pour passer à la signature.'],
+    CONTRACT: open.signers?.some((x) => x.is_me && !x.signed) && ['Contrat à signer', 'Signez votre contrat pour recevoir les fonds sur Kashy.'],
+  }[open.status]
 
   return (
     <>
+      {todo && (
+        <Alert tone={open.status === 'POSTPONED' ? 'info' : 'success'} title={todo[0]}
+          action={<Button size="sm" rightIcon={ArrowRight} onClick={() => navigate('/app/requests')}>Voir ma demande</Button>}>
+          {todo[1]}
+        </Alert>
+      )}
       {s.completion < 50 && (
         <Alert tone="info" title="Complétez votre profil" action={<Button size="sm" rightIcon={ArrowRight} onClick={() => navigate('/app/onboarding')}>Continuer</Button>}>
           Chaque étape rend votre dossier plus solide auprès des institutions.

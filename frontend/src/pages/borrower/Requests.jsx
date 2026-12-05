@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { HandHeart, Wallet } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { HandHeart } from 'lucide-react'
 import {
-  Alert, Badge, Button, Card, CardHeader, Checkbox, FundingSuccess, Input, Loading, Modal, OfferDetail, Recommendations, RequestTracker,
+  Alert, Badge, Button, Card, CardHeader, Checkbox, Input, Loading, Modal, OfferDetail, Recommendations, RequestTracker,
   Select, Textarea, useToast,
 } from '../../components'
 import { useAuth } from '../../context/AuthContext'
 import api, { fieldErrors } from '../../lib/api'
 import { useApi } from '../../hooks/useApi'
+import { currentRequest, STATUS_BADGE } from '../../lib/credit'
 import { formatDate, formatTND } from '../../lib/format'
+import { RequestStage } from './RequestStage'
 
 const LEVELS = [{ value: '1', label: 'Faible' }, { value: '2', label: 'Moyen' }, { value: '3', label: 'Élevé' }]
-const BADGE = { SUBMITTED: 'sun', EVALUATING: 'sun', APPROVED: 'success', DISBURSED: 'successSolid', REJECTED: 'danger' }
 
 function ApplyModal({ offer, social, open, onClose, onDone }) {
   const empty = { amount: '', duration_months: social ? '12' : String(offer?.min_months ?? 12), purpose: '', urgency: '2', local_impact: '2', consent: false }
@@ -69,28 +70,19 @@ function ApplyModal({ offer, social, open, onClose, onDone }) {
 export function Requests() {
   const { user } = useAuth()
   const toast = useToast()
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   const offers = useApi('/offers/recommended/')
   const requests = useApi('/credit/requests/')
   const [selected, setSelected] = useState(null)
   const [modal, setModal] = useState(params.get('social') ? 'social' : null)
-  const [paying, setPaying] = useState(false)
 
   if (!offers.data || !requests.data) return <Loading />
-  const current = requests.data.find((r) => r.status !== 'REJECTED')
+  const current = currentRequest(requests.data)
+  const latest = requests.data[0]
   const offer = selected ?? offers.data.offers.find((o) => o.recommended) ?? offers.data.offers[0]
-  const nextDue = current?.installments?.find((i) => !i.paid)
-
-  const pay = async () => {
-    setPaying(true)
-    try {
-      const { data } = await api.post(`/credit/requests/${current.id}/repay/`)
-      toast(`Échéance payée. Nouveau score : ${data.new_score}.`)
-      requests.reload()
-    } finally {
-      setPaying(false)
-    }
+  const onChange = () => {
+    requests.reload()
+    offers.reload()
   }
 
   return (
@@ -101,42 +93,25 @@ export function Requests() {
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-5">
             <Card>
-              <CardHeader title={current.institution ?? 'Fonds de solidarité'} subtitle={current.purpose} aside={<Badge variant={BADGE[current.status]}>{current.status_label}</Badge>} />
+              <CardHeader title={current.institution ?? 'Fonds de solidarité'} subtitle={current.purpose} aside={<Badge variant={STATUS_BADGE[current.status]}>{current.status_label}</Badge>} />
               <dl className="grid grid-cols-3 gap-2 text-center">
-                {[['Montant', formatTND(current.amount)], ['Durée', `${current.duration_months} mois`], ['Mensualité', formatTND(current.monthly_installment)]].map(([k, v]) => (
+                {[current.terms ? ['Accordé', formatTND(current.terms.approved_amount)] : ['Demandé', formatTND(current.amount)],
+                  ['Durée', `${current.terms?.approved_months ?? current.duration_months} mois`], ['Envoyée le', formatDate(current.created_at)]].map(([k, v]) => (
                   <div key={k} className="rounded-xl bg-cream-50 px-2 py-2.5"><dt className="text-[11px] text-ink-500">{k}</dt><dd className="text-sm font-bold text-ink-900">{v}</dd></div>
                 ))}
               </dl>
-              {current.decision_note && <p className="mt-4 rounded-2xl bg-leaf-50 p-3 text-sm text-ink-700">{current.decision_note}</p>}
             </Card>
             <RequestTracker steps={current.timeline} />
           </div>
-          {current.status === 'DISBURSED' ? (
-            <div className="space-y-5">
-              <FundingSuccess amount={current.amount} onOpenWallet={() => toast('Ouverture de Kashy…')} />
-              <Card>
-                <CardHeader icon={Wallet} title="Remboursements" subtitle="Chaque échéance payée à temps fait monter votre score." />
-                <ul className="max-h-64 space-y-1.5 overflow-y-auto">
-                  {current.installments.map((i) => (
-                    <li key={i.number} className="flex items-center justify-between rounded-xl bg-cream-50 px-3 py-2 text-sm">
-                      <span>Échéance {i.number} · {formatDate(i.due_date)}</span>
-                      <span className="flex items-center gap-2 font-semibold">{formatTND(i.amount)} {i.paid && <Badge>Payée</Badge>}</span>
-                    </li>
-                  ))}
-                </ul>
-                {nextDue && <Button className="mt-4" fullWidth onClick={pay} disabled={paying}>Payer l’échéance {nextDue.number} avec Kashy</Button>}
-              </Card>
-            </div>
-          ) : (
-            <Card tone="sun">
-              <p className="font-bold text-ink-900">Pendant l’évaluation</p>
-              <p className="mt-1 text-sm text-ink-700">L’institution consulte votre dossier complet. Un garant ou un groupe accepté maintenant n’est pas ajouté à cette demande, mais renforce les suivantes.</p>
-              <Button className="mt-4" variant="secondary" size="sm" onClick={() => navigate('/app')}>Retour au tableau de bord</Button>
-            </Card>
-          )}
+          <RequestStage r={current} onChange={onChange} />
         </div>
       ) : (
         <>
+          {latest?.status === 'REJECTED' && (
+            <Alert tone="error" title={`Votre demande à ${latest.institution} n’a pas été retenue`}>
+              {latest.client_message} Vous pouvez renforcer votre profil puis faire une nouvelle demande.
+            </Alert>
+          )}
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-12">
             <div className="xl:col-span-4">
               <Recommendations offers={offers.data.offers} onSelect={setSelected} onFilter={() => {}} />
@@ -173,7 +148,7 @@ export function Requests() {
               <li key={r.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <span className="flex-1 font-semibold">{r.institution ?? 'Fonds solidaire'} · {formatTND(r.amount)}</span>
                 <span className="text-ink-500">{formatDate(r.created_at)}</span>
-                <Badge variant={BADGE[r.status]}>{r.status_label}</Badge>
+                <Badge variant={STATUS_BADGE[r.status]}>{r.status_label}</Badge>
               </li>
             ))}
           </ul>

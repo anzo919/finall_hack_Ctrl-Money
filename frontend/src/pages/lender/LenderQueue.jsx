@@ -4,21 +4,23 @@ import { ChevronRight, ClipboardList } from 'lucide-react'
 import { Alert, Avatar, Badge, Card, EmptyState, Loading, Tabs } from '../../components'
 import { useAuth } from '../../context/AuthContext'
 import { useApi } from '../../hooks/useApi'
+import { STATUS_BADGE } from '../../lib/credit'
 import { formatDate, formatTND } from '../../lib/format'
 
 const GROUPS = [
-  { id: 'todo', label: 'À traiter', match: ['SUBMITTED', 'EVALUATING'] },
-  { id: 'approved', label: 'Approuvées', match: ['APPROVED'] },
-  { id: 'disbursed', label: 'Versées', match: ['DISBURSED'] },
-  { id: 'rejected', label: 'Refusées', match: ['REJECTED'] },
+  { id: 'instruction', label: 'À instruire', match: ['SUBMITTED', 'INSTRUCTION', 'POSTPONED'] },
+  { id: 'committee', label: 'Comité', match: ['PRE_COMMITTEE'] },
+  { id: 'contract', label: 'Offre et contrat', match: ['OFFER', 'CONTRACT'] },
+  { id: 'payment', label: 'Paiement', match: ['PAYMENT'] },
+  { id: 'disbursed', label: 'Versées', match: ['DISBURSED', 'CLOSED'] },
+  { id: 'closed', label: 'Refusées', match: ['REJECTED', 'WITHDRAWN'] },
 ]
-const BADGE = { SUBMITTED: 'sun', EVALUATING: 'sun', APPROVED: 'success', DISBURSED: 'successSolid', REJECTED: 'danger' }
 
 export function LenderQueue() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const q = useApi('/lender/requests/')
-  const [tab, setTab] = useState('todo')
+  const [tab, setTab] = useState('instruction')
 
   if (q.loading && !q.data) return <Loading />
   if (q.error) return <Alert tone="error">{q.error}</Alert>
@@ -38,11 +40,14 @@ export function LenderQueue() {
                 <span className="block truncate text-xs text-ink-500">{[r.borrower.activity, r.borrower.region].filter(Boolean).join(' · ')} — {r.purpose}</span>
               </span>
               <span className="text-right">
-                <span className="block font-bold text-ink-900">{formatTND(r.amount)}</span>
-                <span className="block text-xs text-ink-500">{r.duration_months} mois · {formatDate(r.created_at)}</span>
+                <span className="block font-bold text-ink-900">{formatTND(r.terms?.approved_amount ?? r.amount)}</span>
+                <span className="block text-xs text-ink-500">{r.terms?.approved_months ?? r.duration_months} mois · {formatDate(r.created_at)}</span>
               </span>
               <span className="grid size-12 shrink-0 place-items-center rounded-full bg-leaf-100 text-lg font-extrabold text-forest-800" title="Score avec vos pondérations">{r.score}</span>
-              <Badge variant={BADGE[r.status]}>{r.status_label}</Badge>
+              <span className="flex flex-col items-end gap-1">
+                <Badge variant={STATUS_BADGE[r.status]}>{r.status_label}</Badge>
+                {r.sla && <Badge variant={r.sla.late ? 'danger' : r.sla.urgent ? 'sun' : 'neutral'}>{r.sla.label}</Badge>}
+              </span>
               <ChevronRight className="hidden size-5 text-ink-400 sm:block" aria-hidden />
             </button>
           </li>

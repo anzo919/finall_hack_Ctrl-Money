@@ -14,7 +14,7 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from credit.models import CreditRequest
+from credit.models import CreditRequest, Offer
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -100,33 +100,108 @@ class DemoStoryTests(TestCase):
         self.assertEqual(sarah.post(f"/api/groups/{invite['group_id']}/join/").status_code, 200)
         self.assertGreater(self.score(sarah), after_garant)
 
-        # 4. Credit request to Enda, agent approves and disburses
-        offers = sarah.get('/api/offers/recommended/').data['offers']
-        enda = next(o for o in offers if o['institution'] == 'Enda Tamweel')
-        self.assertTrue(enda['eligible'])
-        res = sarah.post('/api/credit/requests/', {
-            'offer': enda['id'], 'amount': 8000, 'duration_months': 24,
-            'purpose': 'Acheter un deuxième métier à tisser', 'consent': True}, format='json')
-        self.assertEqual(res.status_code, 201, res.content)
-        req_id = res.data['id']
+        # 4. Credit request to Enda, then the IMF process to disbursement
+        req_id = self.apply_to_enda(sarah)
+        mine = sarah.get(f'/api/credit/requests/{req_id}/').data
+        self.assertEqual([s['status'] for s in mine['timeline'][:3]], ['done', 'done', 'current'])  # sent, eligible, study
 
         taysir = self.client_for('70000002')
         self.assertEqual(taysir.get(f'/api/lender/requests/{req_id}/').status_code, 404, 'other lenders must not see the file')
 
         leila = self.client_for('70000001')
         detail = leila.get(f'/api/lender/requests/{req_id}/').data
-        self.assertEqual(detail['status'], 'EVALUATING')
+        self.assertEqual(detail['status'], 'INSTRUCTION')
         self.assertTrue(detail['file']['guarantees'])
         self.assertTrue(detail['file']['activity_map'])
-        self.assertEqual(leila.post(f'/api/lender/requests/{req_id}/approve/', {'note': 'OK'}, format='json').status_code, 200)
-        res = leila.post(f'/api/lender/requests/{req_id}/disburse/')
+        self.instruct_and_accord(leila, req_id)
+
+        # The client sees the decision and the offer, never the internal notes, opinion or minutes.
+        mine = sarah.get(f'/api/credit/requests/{req_id}/').data
+        self.assertEqual(mine['status'], 'OFFER')
+        self.assertEqual(mine['terms']['approved_amount'], 7000)
+        flat = str(mine)
+        for secret in ('Voisins et fournisseurs', 'Marge confortable', 'PV : accord', 'Avis favorable', 'Leila'):
+            self.assertNotIn(secret, flat)
+        self.assertNotIn('internal', mine)
+
+        # Offer accepted: the client and the garant both sign.
+        res = sarah.post(f'/api/credit/requests/{req_id}/accept-offer/')
+        self.assertEqual(res.data['status'], 'CONTRACT', res.content)
+        self.assertEqual({s['role'] for s in res.data['signers']}, {'client', 'garant'})
+        self.assertEqual(sarah.post(f'/api/credit/requests/{req_id}/sign/', {}, format='json').status_code, 400, 'must confirm reading')
+        res = sarah.post(f'/api/credit/requests/{req_id}/sign/', {'read_contract': True}, format='json')
+        self.assertEqual(res.data['status'], 'CONTRACT')
+        contracts = ahmed.get('/api/credit/contracts/').data
+        self.assertEqual([c['id'] for c in contracts], [req_id])
+        self.assertEqual(ahmed.post(f'/api/credit/contracts/{req_id}/sign/', {'read_contract': True}, format='json').data['status'], 'PAYMENT')
+
+        # Four-eyes: the agent who recorded the decision cannot validate the payment.
+        res = leila.post(f'/api/lender/requests/{req_id}/validate-payment/')
+        self.assertEqual(res.status_code, 400)
+        sami = self.client_for('70000003')
+        res = sami.post(f'/api/lender/requests/{req_id}/validate-payment/')
+        self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual(res.data['status'], 'DISBURSED')
+        mine = sarah.get(f'/api/credit/requests/{req_id}/').data
+        self.assertEqual({s['status'] for s in mine['timeline']}, {'done'})
+        self.assertEqual(len(mine['installments']), 20)
 
         # Repaying an installment feeds the score
         before = self.score(sarah)
         res = sarah.post(f'/api/credit/requests/{req_id}/repay/')
         self.assertEqual(res.status_code, 200, res.content)
         self.assertGreater(self.score(sarah), before)
+
+    def apply_to_enda(self, c, amount=8000):
+        offers = c.get('/api/offers/recommended/').data['offers']
+        enda = next(o for o in offers if o['institution'] == 'Enda Tamweel')
+        self.assertTrue(enda['eligible'])
+        res = c.post('/api/credit/requests/', {
+            'offer': enda['id'], 'amount': amount, 'duration_months': 24,
+            'purpose': 'Acheter un deuxième métier à tisser', 'consent': True}, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        return res.data['id']
+
+    def instruct(self, agent, req_id):
+        url = f'/api/lender/requests/{req_id}'
+        agent.get(f'{url}/')
+        res = agent.post(f'{url}/opinion/', {'amount': 7000, 'duration_months': 20, 'note': 'x'}, format='json')
+        self.assertEqual(res.status_code, 400, 'visit, moral check and analysis come first')
+        res = agent.post(f'{url}/instruction/', {
+            'visit_date': '2026-12-08', 'visit_done': True, 'visit_notes': 'Atelier vu, deux métiers.',
+            'morality_notes': 'Voisins et fournisseurs la recommandent.', 'analysis_notes': 'Marge confortable.'}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        res = agent.post(f'{url}/opinion/', {'amount': 7000, 'duration_months': 20, 'conditions': 'Facture du métier',
+                                             'note': 'Avis favorable, montant réduit.'}, format='json')
+        self.assertEqual(res.data['status'], 'PRE_COMMITTEE', res.content)
+
+    def instruct_and_accord(self, agent, req_id):
+        self.instruct(agent, req_id)
+        res = agent.post(f'/api/lender/requests/{req_id}/committee/', {
+            'decision': 'accord', 'minutes': 'PV : accord à l’unanimité.', 'client_message': 'Bonne nouvelle !'}, format='json')
+        self.assertEqual(res.data['status'], 'OFFER', res.content)
+        self.assertEqual(res.data['terms']['approved_amount'], 7000)
+
+    def test_postponed_request_goes_back_to_instruction(self):
+        Offer.objects.filter(institution__name='Enda Tamweel').update(min_score=0)
+        sarah = self.client_for('22111222')
+        req_id = self.apply_to_enda(sarah, amount=3000)
+        leila = self.client_for('70000001')
+        self.instruct(leila, req_id)
+        res = leila.post(f'/api/lender/requests/{req_id}/committee/', {
+            'decision': 'ajournement', 'minutes': 'PV : ajourné, factures récentes manquantes.',
+            'requested_items': ['Factures des 3 derniers mois']}, format='json')
+        self.assertEqual(res.data['status'], 'POSTPONED', res.content)
+        mine = sarah.get(f'/api/credit/requests/{req_id}/').data
+        self.assertEqual(mine['requested_items'], ['Factures des 3 derniers mois'])
+        self.assertEqual(mine['timeline'][3]['status'], 'attention')
+        self.assertNotIn('factures récentes manquantes', str(mine))
+        res = sarah.post(f'/api/credit/requests/{req_id}/reply/', {'reply': 'Factures ajoutées dans Mes documents.'}, format='json')
+        self.assertEqual(res.data['status'], 'INSTRUCTION', res.content)
+        res = sarah.post('/api/credit/requests/', {'offer': 1, 'amount': 1000, 'duration_months': 12,
+                                                   'purpose': 'Une autre demande', 'consent': True}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('déjà une demande en cours', str(res.data), 'one active request at a time')
 
     def test_pool_allocation_ranks_and_funds(self):
         org = self.client_for('71000001')
