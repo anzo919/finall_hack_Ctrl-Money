@@ -46,19 +46,19 @@ class ProfileView(APIView):
 
 
 class IdentityView(APIView):
-    """CIN photo. A real KYC check goes here; the hackathon build accepts a clear image."""
+    """Both faces of the CIN, in any order. A real KYC check goes here; the hackathon build accepts two clear images."""
 
     permission_classes = [IsBorrower]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
-        photo = request.FILES.get('id_photo')
-        if not photo or not (photo.content_type or '').startswith('image/'):
-            raise serializers.ValidationError({'id_photo': 'Une photo de la CIN est requise.'})
+        photos = [request.FILES.get('id_photo'), request.FILES.get('id_photo_2')]
+        if not all(f and (f.content_type or '').startswith('image/') for f in photos):
+            raise serializers.ValidationError({'id_photo': 'Les deux faces de la CIN sont requises.'})
         profile = get_profile(request.user)
-        profile.id_photo = photo
+        profile.id_photo, profile.id_photo_2 = photos
         profile.identity_status = 'verified'
-        profile.save(update_fields=['id_photo', 'identity_status', 'updated_at'])
+        profile.save(update_fields=['id_photo', 'id_photo_2', 'identity_status', 'updated_at'])
         audit(request.user, 'identity.verified', profile)
         recompute(request.user)
         return Response(profile_public(profile))

@@ -10,7 +10,9 @@ class BorrowerProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
     project_description = models.TextField(blank=True)
     identity_status = models.CharField(max_length=12, choices=IDENTITY, default='none')
+    # Both faces of the CIN. Captured in whatever order the borrower chose.
     id_photo = models.ImageField(upload_to='identity/', blank=True)
+    id_photo_2 = models.ImageField(upload_to='identity/', blank=True)
     kashy_status = models.CharField(max_length=12, choices=KASHY, default='none')
     kashy_wallet_id = models.CharField(max_length=30, blank=True)
     kashy_summary = models.JSONField(default=dict, blank=True)

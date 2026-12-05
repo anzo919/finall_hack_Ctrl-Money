@@ -58,10 +58,11 @@ export function Onboarding() {
     }
   }
 
-  const sendIdentity = (file) =>
+  const sendIdentity = ([first, second]) =>
     run(async () => {
       const form = new FormData()
-      form.append('id_photo', file)
+      form.append('id_photo', first)
+      form.append('id_photo_2', second)
       await api.post('/profile/identity/', form)
       await a.profile.reload()
       go(2)
