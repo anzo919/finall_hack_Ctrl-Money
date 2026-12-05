@@ -1,0 +1,93 @@
+# Tamweel+
+
+Tamweel+ gives Tunisians with no bank history, such as artisans, small traders and people in remote regions, a trust score that microfinance institutions can lend against.
+
+The score is built from:
+
+- Kashy wallet activity
+- a verified bank account
+- paper documents read by AI
+- garants
+- Guarantee Groups
+- repayments
+
+A regional solidarity pool funds the social requests with the most local impact.
+
+- **Backend:** Django 5.2, DRF and SimpleJWT, with SQLite and thread-based jobs.
+- **Frontend:** React 19, Vite 8 and Tailwind 4.
+
+The architecture is described in [docs/TECHNICAL_OVERVIEW.md](docs/TECHNICAL_OVERVIEW.md). Rules for changing the code are in [AGENTS.md](AGENTS.md).
+
+## Run it locally
+
+You need Python 3.11+ and Node 20+.
+
+### Backend (port 8000)
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+copy .env.example .env
+.venv\Scripts\python manage.py migrate
+.venv\Scripts\python manage.py seed_demo
+.venv\Scripts\python manage.py runserver 127.0.0.1:8000
+```
+
+To start the demo again from a clean database, run `seed_demo --reset`. It flushes everything first.
+
+### Frontend (port 5173)
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. The API address defaults to `http://127.0.0.1:8000`. To change it, set `VITE_API_BASE_URL` in `frontend/.env`.
+
+### AI
+
+When `GEMINI_API_KEY` in `backend/.env` is empty, document analysis uses a deterministic offline extractor, so the demo works without a key. The analysis screen shows which engine ran.
+
+## Demo accounts
+
+Every demo account uses the password `demo1234`. The login page also has one-click buttons for the main four.
+
+| Phone | Who | Role |
+|---|---|---|
+| 22 111 222 | Sarah Ben Salah, weaver in Kairouan, fresh profile | Borrower |
+| 98 765 432 | Ahmed Ben Ali, active garant | Garant |
+| 70 000 001 | Leila, agent at Enda Tamweel | Lender agent |
+| 70 000 002 | Karim, agent at Taysir | Lender agent |
+| 71 000 001 | Association Solidarité Kairouan | Organisation |
+| 22 333 444 | Amel, coordinator of the weavers' cooperative group | Borrower |
+| 22 444 111 / 222 / 333 | Mohamed, Fatma, Youssef, social requests waiting in the Kairouan pool | Borrower |
+| `admin` | Django admin (`/admin/`) | Superuser |
+
+## The demo story
+
+1. **Sarah** (22111222) goes to **Mon profil**:
+   - verifies her ID
+   - links Kashy
+   - verifies her bank
+   - uploads three invoices and a voice note
+2. The AI analysis builds her activity map. She confirms the extracted facts and her score rises.
+3. On **Mes garants** she asks Ahmed (98765432) to be her garant. **Ahmed** accepts on his garant page.
+4. On **Mon groupe** Sarah joins the weavers' cooperative. Her score rises again.
+5. On **Mes demandes** Sarah applies to Enda Tamweel.
+6. **Leila** (70000001) opens the full file: score breakdown, map, facts, documents, garant, group, Kashy and bank. She approves and disburses to Kashy.
+7. Sarah repays her first installment.
+8. The **Association** (71000001) runs the month's allocation. The pool funds the Kairouan social requests in priority order, skipping any it can't cover in full. With the seed's 7 950 TND it funds Mohamed (4 500) and Youssef (2 200). Fatma's 3 000 TND request waits for next month.
+
+## Checks
+
+```powershell
+cd backend; .venv\Scripts\python manage.py test
+```
+
+```powershell
+cd frontend; npx oxlint src; npm run build
+```
+
+The backend tests play the whole demo story through the API. They also cover pool ranking and the role and ownership rules.
