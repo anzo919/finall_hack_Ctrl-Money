@@ -20,7 +20,11 @@ class AnalysisBatch(models.Model):
 
 
 class Document(models.Model):
-    KINDS = [('facture', 'Facture'), ('bilan', 'Bilan'), ('recu', 'Reçu'), ('autre', 'Autre'), ('pending', 'En analyse')]
+    KINDS = [
+        ('cin', 'CIN'), ('patente', 'Patente'), ('facture', 'Facture fournisseur'), ('utilite', 'Facture STEG / SONEDE'),
+        ('ccp', 'Relevé CCP'), ('ventes', 'Cahier de ventes'), ('recu', 'Reçu'), ('bilan', 'Bilan'), ('autre', 'Autre'),
+        ('pending', 'En analyse'),
+    ]
 
     batch = models.ForeignKey(AnalysisBatch, on_delete=models.CASCADE, related_name='documents')
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='documents')

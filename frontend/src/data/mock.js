@@ -140,13 +140,41 @@ export const solidarityPool = {
   ],
 }
 
-export const activityMap = {
-  center: 'Tissage de tapis',
-  branches: [
-    { id: 'suppliers', label: 'Fournisseurs', tone: 'sun', items: ['Laine — Souk El Blaghjia', 'Teintures — Sfax'] },
-    { id: 'customers', label: 'Clients', tone: 'leaf', items: ['Boutiques Médina', 'Touristes (saison)'] },
-    { id: 'income', label: 'Revenus', tone: 'forest', items: ['≈ 1 800 DT / mois', '70 % en espèces'] },
-    { id: 'credit', label: 'Avec le crédit', tone: 'sun', items: ['2ᵉ métier à tisser', '+40 % de production'] },
+const gnode = (id, pillar, label, value, evidence, status = 'confirmed', extra = {}) => ({
+  id, pillar, label, value, evidence, status, sources: [], detail: [], calc: null, links: [], fact_id: null,
+  evidence_label: { proven: 'Prouvé par document', estimated: 'Estimé', declared: 'Déclaré', verified: 'Vérifié' }[evidence], ...extra,
+})
+
+/** Same shape as GET /api/profile/ → activity_map (backend documents/graph.py). */
+export const activityGraph = {
+  version: 2,
+  center: { label: 'Tissage de tapis', subtitle: 'Sarah Ben Salah, Kairouan' },
+  metrics: {
+    sales_month: { value: 9542, evidence: 'estimated' },
+    stock_month: { value: 1650, evidence: 'estimated' },
+    fixed_month: { value: 36, evidence: 'proven' },
+    net_month: { value: 7856, evidence: 'estimated' },
+  },
+  pending: 1,
+  has_evidence: true,
+  documents: {},
+  links: [{ id: 'link:margin', kind: 'margin', label: 'Marge ≈ 26 %', anchor: 'sales:margin', nodes: ['sup:laine', 'sales:margin'], description: 'La laine teinte apparaît sur une facture d’achat et dans le cahier de ventes.' }],
+  pillars: [
+    { id: 'identity', label: 'Identité & Confiance', tone: 'forest', summary: '3 preuves de confiance', pending: 0, empty: '',
+      nodes: [gnode('kyc:identity', 'identity', 'Identité', 'CIN vérifiée (recto et verso)', 'verified', 'verified'), gnode('kyc:patente', 'identity', 'Patente', '6 ans d’ancienneté', 'proven')] },
+    { id: 'suppliers', label: 'Fournisseurs de stock', tone: 'sun', summary: '≈ 1 650 DT / mois', pending: 0, empty: '',
+      nodes: [gnode('sup:monthly', 'suppliers', 'Achats de stock', '≈ 1 650 DT / mois', 'estimated'), gnode('sup:laine', 'suppliers', 'Laine — Souk El Blaghjia', '2 factures · 1 080 DT', 'proven', 'confirmed', { links: ['link:margin'] })] },
+    { id: 'sales', label: 'Ventes & Revenus', tone: 'leaf', summary: '1 450 – 2 650 DT / mois', pending: 1, empty: '',
+      nodes: [
+        gnode('sales:monthly', 'sales', 'Ventes estimées', '1 450 – 2 650 DT / mois', 'estimated', 'proposed'),
+        gnode('sales:observed', 'sales', 'Ventes justifiées', '79 DT sur 1 jour de ventes fourni', 'proven', 'confirmed', { links: ['link:margin'] }),
+        gnode('cus:walkin', 'sales', 'Clientèle', 'Clients de passage (vente au détail)', 'proven'),
+        gnode('sales:margin', 'sales', 'Marge brute observée', '≈ 12 % sur 5 articles recoupés', 'proven', 'confirmed', { links: ['link:margin'] }),
+      ] },
+    { id: 'fixed', label: 'Charges fixes', tone: 'cream', summary: '≈ 36 DT / mois', pending: 0, empty: '',
+      nodes: [gnode('fixed:steg', 'fixed', 'Électricité (STEG)', '≈ 36 DT / mois', 'proven'), gnode('fixed:discipline', 'fixed', 'Discipline de paiement', 'Aucun impayé sur 1 facture', 'proven')] },
+    { id: 'credit', label: 'Projet de crédit', tone: 'sun', summary: null, pending: 0, nodes: [],
+      empty: 'Expliquez votre projet en une note vocale ou une phrase : ce que vous achèteriez et ce que cela va changer.' },
   ],
 }
 

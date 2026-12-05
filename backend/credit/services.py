@@ -44,6 +44,14 @@ def event(req, stage, label, actor=None, public=True):
 
 # ---------------------------------------------------------------- applicant file
 
+def _confirmed_graph(user, profile):
+    """Only what the borrower confirmed (plus platform checks) reaches the lender."""
+    from documents.graph import live_graph
+
+    g = live_graph(user, profile, confirmed_only=True)
+    return g if any(p['nodes'] for p in g['pillars']) else None
+
+
 def build_file(user, institution=None) -> dict:
     """
     The applicant file a lender receives (concept doc: "What microfinance institutions get").
@@ -66,7 +74,7 @@ def build_file(user, institution=None) -> dict:
         'kashy': profile.kashy_summary if profile.kashy_status == 'linked' else None,
         'bank': profile.bank_report if profile.bank_status == 'verified' else None,
         'facts': [f.public() for f in user.facts.filter(status='confirmed')],
-        'activity_map': profile.activity_map or None,
+        'activity_map': _confirmed_graph(user, profile),
         'documents': [
             {'name': d.original_name, 'kind': d.get_kind_display(), 'amount': d.extracted.get('amount'), 'date': d.extracted.get('date'),
              'counterparty': d.extracted.get('counterparty')}

@@ -16,6 +16,8 @@ from .models import ProfileFact, get_profile
 
 
 def profile_public(profile):
+    from documents.graph import live_graph
+
     return {
         'project_description': profile.project_description,
         'identity_status': profile.identity_status,
@@ -25,7 +27,7 @@ def profile_public(profile):
         'bank_status': profile.bank_status,
         'bank_name': profile.bank_name,
         'bank_report': profile.bank_report,
-        'activity_map': profile.activity_map,
+        'activity_map': live_graph(profile.user, profile),
         'banks': bank_client.BANKS,
     }
 

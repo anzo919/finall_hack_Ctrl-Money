@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FileText } from 'lucide-react'
 import {
-  ActivityMindMap, Alert, AnalysisProgress, Badge, Card, CardHeader, DocumentUpload, EmptyState, FactsReview, Loading, Textarea, useToast,
+  ActivityGraph, Alert, AnalysisProgress, Badge, Card, CardHeader, DocumentUpload, EmptyState, FactsReview, Loading, Textarea, useToast,
 } from '../../components'
 import { formatDate, formatTND } from '../../lib/format'
 import { useAnalysis } from './useAnalysis'
@@ -30,13 +30,13 @@ export function Documents() {
           />
         </DocumentUpload>
         {showProgress ? (
-          <AnalysisProgress progress={a.job?.progress ?? 0} failed={a.job?.state === 'FAILED'} error={a.job?.error} onRetry={a.job?.can_retry ? a.retry : undefined} />
+          <AnalysisProgress progress={a.job?.progress ?? 0} stage={a.job?.stage} failed={a.job?.state === 'FAILED'} error={a.job?.error} onRetry={a.job?.can_retry ? a.retry : undefined} />
         ) : (
           <FactsReview facts={a.facts.data ?? []} onDecide={a.decide} />
         )}
       </div>
       {showProgress && a.facts.data?.length > 0 && <FactsReview facts={a.facts.data} onDecide={a.decide} />}
-      {a.profile.data.activity_map?.branches && <ActivityMindMap data={a.profile.data.activity_map} />}
+      {a.profile.data.activity_map?.has_evidence && <ActivityGraph data={a.profile.data.activity_map} onDecide={a.decide} />}
 
       <Card>
         <CardHeader icon={FileText} title="Documents analysés" subtitle={`${docs.length} document(s)`} />

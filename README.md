@@ -50,6 +50,14 @@ Then open http://localhost:5173. The API address defaults to `http://127.0.0.1:8
 
 When `GEMINI_API_KEY` in `backend/.env` is empty, document analysis uses a deterministic offline extractor, so the demo works without a key. The analysis screen shows which engine ran.
 
+The offline extractor recognises a piece by its file name (`cin`, `patente`, `steg`, `sonede`, `ccp`, `cahier`/`ventes`, anything else is a supplier invoice). To get matching demo pieces for a borrower, all stamped SPÉCIMEN:
+
+```powershell
+cd backend; .venv\Scripts\python manage.py demo_pieces --phone 22111222 --out ..\demo\pieces
+```
+
+Upload them with a voice note on **Mes documents** to fill the five pillars of the activity graph.
+
 ## Demo accounts
 
 Every demo account uses the password `demo1234`. The login page also has one-click buttons for the main four.

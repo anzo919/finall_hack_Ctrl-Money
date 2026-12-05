@@ -57,12 +57,20 @@ class DemoStoryTests(TestCase):
         res = c.post('/api/auth/token/', {'username': '55 123 456', 'password': 'motdepasse1'}, format='json')
         self.assertEqual(res.status_code, 200)
 
+    def test_identity_needs_both_sides(self):
+        sarah = self.client_for('22111222')
+        res = sarah.post('/api/profile/identity/', {'id_photo': png()}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+        res = sarah.post('/api/profile/identity/', {'id_photo': png(), 'id_photo_2': png('b.png')}, format='multipart')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['identity_status'], 'verified')
+
     def test_full_demo_story(self):
         sarah = self.client_for('22111222')
         start = self.score(sarah)
 
         # 1. Identity + Kashy
-        self.assertEqual(sarah.post('/api/profile/identity/', {'id_photo': png()}, format='multipart').status_code, 200)
+        self.assertEqual(sarah.post('/api/profile/identity/', {'id_photo': png(), 'id_photo_2': png()}, format='multipart').status_code, 200)
         self.assertEqual(sarah.post('/api/profile/kashy/connect/', {}, format='json').status_code, 200)
         after_kashy = self.score(sarah)
         self.assertGreater(after_kashy, start)
@@ -75,7 +83,8 @@ class DemoStoryTests(TestCase):
         self.assertEqual(res.status_code, 202, res.content)
         status = sarah.get(f"/api/documents/batches/{res.data['id']}/status/").data
         self.assertEqual(status['state'], 'SUCCEEDED', status)
-        self.assertTrue(sarah.get('/api/profile/').data['activity_map']['branches'])
+        graph = sarah.get('/api/profile/').data['activity_map']
+        self.assertTrue(any(p['nodes'] for p in graph['pillars']))
         proposed = sarah.get('/api/profile/facts/?status=proposed').data
         self.assertTrue(proposed)
         after_upload = self.score(sarah)

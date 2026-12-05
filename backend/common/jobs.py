@@ -60,14 +60,19 @@ def retry(job):
     job.state = 'QUEUED'
     job.error = ''
     job.progress = 0
-    job.save(update_fields=['state', 'error', 'progress', 'updated_at'])
+    job.stage = ''
+    job.save(update_fields=['state', 'error', 'progress', 'stage', 'updated_at'])
     enqueue(job)
     return True
 
 
-def set_progress(job, value):
-    job.progress = max(0, min(100, int(value)))
-    job.save(update_fields=['progress', 'updated_at'])
+def set_progress(job, value, stage=None):
+    job.progress = max(job.progress, min(100, int(value)))  # never moves backwards
+    fields = ['progress', 'updated_at']
+    if stage is not None:
+        job.stage = stage[:160]
+        fields.append('stage')
+    job.save(update_fields=fields)
 
 
 def _run_in_thread(job_id):

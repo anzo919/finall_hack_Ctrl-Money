@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, TrendingUp } from 'lucide-react'
 import {
-  ActivityMindMap, Alert, Badge, Button, Card, DashboardOverview, FinancialProfile, Loading, RequestTracker, Recommendations,
+  ActivityGraph, Alert, Badge, Button, Card, DashboardOverview, FinancialProfile, Loading, RequestTracker, Recommendations,
 } from '../../components'
 import { useAuth } from '../../context/AuthContext'
 import { useApi } from '../../hooks/useApi'
@@ -62,8 +62,8 @@ export function Dashboard() {
         />
       </div>
       <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
-        {profile.data?.activity_map?.branches ? (
-          <ActivityMindMap data={profile.data.activity_map} />
+        {profile.data?.activity_map?.has_evidence ? (
+          <ActivityGraph data={profile.data.activity_map} subtitle="Ce que vos documents montrent de votre activité. Cliquez pour explorer et voir les pièces." />
         ) : (
           <Card tone="sun">
             <p className="font-bold text-ink-900">Votre carte d’activité</p>

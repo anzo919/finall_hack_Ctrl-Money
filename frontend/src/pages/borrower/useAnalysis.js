@@ -19,6 +19,7 @@ export function useAnalysis({ onAnalysed } = {}) {
   const activeId = batchId ?? (latest && ['QUEUED', 'RUNNING'].includes(latest.job?.state) ? latest.id : null)
 
   const job = useJobPoll(activeId ? `/documents/batches/${activeId}/status/` : null, {
+    interval: 700,
     onDone: async (j) => {
       await Promise.all([docs.reload(), facts.reload(), profile.reload()])
       if (j.state === 'SUCCEEDED') onAnalysed?.()
@@ -55,9 +56,9 @@ export function useAnalysis({ onAnalysed } = {}) {
   const decide = useCallback(
     async (id, decision) => {
       await api.post(`/profile/facts/${id === 'all' ? 'all' : id}/${decision}/`)
-      await facts.reload()
+      await Promise.all([facts.reload(), profile.reload()])
     },
-    [facts],
+    [facts, profile],
   )
 
   const currentJob = job ?? latest?.job ?? null

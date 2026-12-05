@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import {
-  ActivityMindMap, Alert, AnalysisProgress, Button, ConnectAccounts, DocumentUpload, FactsReview, IdentityVerification, Loading,
+  ActivityGraph, Alert, AnalysisProgress, Button, ConnectAccounts, DocumentUpload, FactsReview, IdentityVerification, Loading,
   Modal, Select, Textarea, WizardStepper, useToast,
 } from '../../components'
 import api, { apiError } from '../../lib/api'
@@ -125,13 +125,14 @@ export function Onboarding() {
           <>
             <AnalysisProgress
               progress={a.job?.progress ?? 0}
+              stage={a.job?.stage}
               failed={a.job?.state === 'FAILED'}
               error={a.job?.error}
               onRetry={a.job?.can_retry ? a.retry : undefined}
               engine={a.latest?.engine}
             />
             {a.job?.state === 'SUCCEEDED' && a.facts.data && <FactsReview facts={a.facts.data} onDecide={a.decide} />}
-            {a.job?.state === 'SUCCEEDED' && a.profile.data?.activity_map?.branches && <ActivityMindMap data={a.profile.data.activity_map} />}
+            {a.job?.state === 'SUCCEEDED' && a.profile.data?.activity_map?.has_evidence && <ActivityGraph data={a.profile.data.activity_map} onDecide={a.decide} />}
           </>
         )}
 

@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Building2, FileText, ShieldCheck, Wallet } from 'lucide-react'
 import {
-  ActivityMindMap, Alert, Avatar, Badge, Card, CardHeader, CheckItem, GuaranteeGroupCard, Loading, RadarChart, ScoreBreakdown, ScoreRing,
+  ActivityGraph, Alert, Avatar, Badge, Card, CardHeader, CheckItem, GuaranteeGroupCard, Loading, RadarChart, ScoreBreakdown, ScoreRing,
 } from '../../components'
 import { useApi } from '../../hooks/useApi'
 import { STATUS_BADGE } from '../../lib/credit'
@@ -64,7 +64,7 @@ export function LenderFile() {
               <ul className="mt-5 grid gap-2 sm:grid-cols-2">{s.strengths.map((x) => <CheckItem key={x}>{x}</CheckItem>)}</ul>
             )}
           </Card>
-          {f.activity_map && <ActivityMindMap data={f.activity_map} title="Carte de l’activité" subtitle="Générée par l’IA à partir des documents et notes vocales de l’emprunteur" />}
+          {f.activity_map?.pillars && <ActivityGraph data={f.activity_map} title="Carte de l’activité" subtitle="Informations confirmées par l’emprunteur, chacune reliée à sa pièce d’origine." audience="lender" />}
           <Card>
             <CardHeader icon={FileText} title="Informations confirmées" subtitle="Extraites des documents par l’IA, puis confirmées par l’emprunteur." />
             {f.facts.length ? (

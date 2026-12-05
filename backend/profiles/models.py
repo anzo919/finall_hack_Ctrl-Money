@@ -47,6 +47,8 @@ class ProfileFact(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='facts')
     key = models.CharField(max_length=40)
+    # The activity-graph node this fact stands for (documents/insights.py). Empty for facts from other sources.
+    node = models.CharField(max_length=64, blank=True, db_index=True)
     label = models.CharField(max_length=120)
     value = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
@@ -63,7 +65,7 @@ class ProfileFact(models.Model):
 
     def public(self):
         return {
-            'id': self.id, 'key': self.key, 'label': self.label, 'value': self.value,
+            'id': self.id, 'key': self.key, 'node': self.node, 'label': self.label, 'value': self.value,
             'amount': float(self.amount) if self.amount is not None else None,
             'category': self.category, 'source': self.source, 'confidence': self.confidence, 'status': self.status,
         }

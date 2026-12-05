@@ -14,7 +14,7 @@ import {
   OfferDetail,
   RequestTracker,
   FundingSuccess,
-  ActivityMindMap,
+  ActivityGraph,
   ScoreChecklist,
   GuaranteeRequestCard,
   GuaranteeGroupCard,
@@ -31,7 +31,7 @@ import {
   strengths,
   offers,
   requestSteps,
-  activityMap,
+  activityGraph,
   guaranteeRequest,
   guaranteeGroup,
   solidarityPool,
@@ -110,7 +110,7 @@ export function Showcase() {
             <AnalysisProgress progress={progress} />
           </div>
           <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
-            <ActivityMindMap data={activityMap} />
+            <ActivityGraph data={activityGraph} />
             <ScoreChecklist items={defaultScoreActions} />
           </div>
         </Section>

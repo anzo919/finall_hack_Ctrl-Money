@@ -66,13 +66,21 @@ The LLM never sets the score.
 ## AI document analysis
 
 1. `POST /api/documents/batches/` (multipart `files[]` + optional `voice`) creates an `AnalysisBatch` and an `ANALYZE_DOCS` job.
-2. The handler (`documents/handlers.py`) runs either `gemini_extract` or `offline_extract`. It reports progress at 15, 40 and 75 %. Then it:
-   1. classifies each document,
-   2. extracts amounts, dates, suppliers and customers,
-   3. transcribes the voice note,
-   4. builds the activity map (`{center, branches[]}`),
-   5. writes `ProfileFact`s with status `proposed`.
-3. The frontend polls `…/status/` (`useJobPoll`) and then shows the facts. The borrower confirms, corrects or rejects each one. Only confirmed facts feed the score and the lender file.
+2. The handler (`documents/handlers.py`) runs either `gemini_extract` or `offline_extract`. Gemini reads each piece in its own call (four at a time, plus one call for the voice note and project text), so the progress follows the pieces actually read (8 → 70 %, with `Job.stage` such as « Pièce lue 3 sur 5 : steg.jpg »), then each reasoning step (classification, fixed costs, suppliers, sales, cross-document links, facts) reports its own stage up to 100 %. The AI only **reads**: per piece it returns the kind (`cin`, `patente`, `facture`, `utilite`, `ccp`, `ventes`, `recu`, `bilan`, `autre`), dates, period, amounts, arrears, address, line items, handwritten sales lines, and from the voice note the credit use, customer profile, cash share and opening days. A STEG, SONEDE or telecom bill is always `utilite`, never a supplier.
+3. `rebuild_graph` then runs `documents/insights.py:analyse` over **all** the borrower's analysed documents (not only the new batch). Plain code computes every figure and writes the calculation next to it:
+   - utilities normalised to a month (bimonthly STEG, quarterly SONEDE) and arrears checked;
+   - one handwritten day of sales stays visible as observed, and a monthly figure is added as an estimate, flagged when it is far above purchases;
+   - stock purchases per month only when the invoices span at least 20 days; otherwise they are shown as observed purchases and never extrapolated;
+   - the same address across several pieces, and the observed gross margin (median, per piece price, 0–60 % only) when an item bought on an invoice is resold in the sales book (cross-document links);
+   - the estimated surplus is sales × observed gross margin − fixed costs, computed from the rounded figures shown (so the formula on screen gives the same result), never sales minus a few invoices;
+   - amounts read on pieces are worded as found *on the pieces provided*; monthly sales are a prudent range (± 30 % for one day, ± 20 % up to a week, ± 10 % beyond), rounded to 10 or 50 DT;
+   - `live_graph` returns `quality`: **proof reliability** (verified identity, patente, matching address, no arrears, plausible margin, Kashy, CCP) and **file coverage** (sales days, invoice span, utility months, voice note: Partielle / Modérée / Solide) with next steps. They are kept apart: few invoices lowers coverage, never reliability. `ActivityGraph` takes `audience="lender"` for the lender wording;
+   - the centre label comes from the AI's precise activity, else the patente; the credit pillar holds only a stated financing goal;
+   - patente seniority, CCP account.
+   The result is a graph template (`BorrowerProfile.activity_map`, `version: 2`): nodes in five pillars (`identity`, `suppliers`, `sales`, `fixed`, `credit`), each with an evidence level (`proven`, `estimated`, `declared`, `verified`), its source document ids and the fact it proposes.
+4. `documents/graph.py:sync_facts` keeps one `ProfileFact` per node (`ProfileFact.node`). A decided fact keeps its status while its value is unchanged.
+5. `documents/graph.py:live_graph` is what the API returns (`GET /api/profile/` → `activity_map`). It merges the template with the current fact statuses: rejected nodes disappear, confirmed ones turn solid, and live checks (identity, Kashy, project text) are added. It also returns `metrics` (sales, stock, fixed costs, margin, estimated surplus) and the source `documents` with their URLs. The lender file freezes `live_graph(..., confirmed_only=True)`. A dashboard or a printable credit report should read this same structure.
+6. The frontend polls `…/status/` (`useJobPoll`) and shows the facts and the graph (`ActivityGraph`). The borrower confirms or rejects each fact from the list or from the graph's detail panel, which also previews the source piece. Only confirmed facts feed the score and the lender file.
 
 ## Jobs
 
@@ -132,7 +140,7 @@ All routes are under `/api/`. Every route except register, login and health need
 | Area | Routes |
 |---|---|
 | Auth | `auth/register/`, `auth/token/`, `auth/token/refresh/`, `me/`, `users/lookup/?phone=` |
-| Profile | `profile/`; `profile/identity/`; `profile/kashy/connect/`; `profile/bank/verify/` (POST to start, GET for status); `profile/facts/`; `profile/facts/<id>/<confirm\|reject>/`; `profile/facts/all/<confirm\|reject>/` |
+| Profile | `profile/`; `profile/identity/` (`id_photo` + `id_photo_2`, the two faces of the CIN in any order); `profile/kashy/connect/`; `profile/bank/verify/` (POST to start, GET for status); `profile/facts/`; `profile/facts/<id>/<confirm\|reject>/`; `profile/facts/all/<confirm\|reject>/` |
 | Documents | `documents/`, `documents/batches/`, `documents/batches/<id>/`, `…/status/`, `…/retry/` |
 | Score | `score/` (with `history` and `previous`) |
 | Garant | `garant/profile/`, `garant/documents/`, `garant/submit/`, `garant/requests/`, `garant/requests/<id>/<accept\|decline>/` |

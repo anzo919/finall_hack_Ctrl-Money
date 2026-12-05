@@ -20,6 +20,7 @@ class Job(models.Model):
     subject_id = models.CharField(max_length=64)
     state = models.CharField(max_length=20, choices=STATE_CHOICES, default='QUEUED', db_index=True)
     progress = models.PositiveSmallIntegerField(default=0)
+    stage = models.CharField(max_length=160, blank=True, default='')  # what the job is doing now, shown to the person
     attempts = models.PositiveSmallIntegerField(default=0)
     payload = models.JSONField(default=dict, blank=True)
     error = models.TextField(blank=True, default='')
@@ -45,6 +46,7 @@ class Job(models.Model):
             'kind': self.kind,
             'state': self.state,
             'progress': self.progress,
+            'stage': self.stage,
             'error': self.error,
             'can_retry': self.can_retry,
         }
