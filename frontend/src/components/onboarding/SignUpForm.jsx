@@ -4,10 +4,10 @@ import { Alert, Button, Card, CardHeader, Checkbox, Input, Select } from '../ui'
 import { REGIONS } from '../../lib/constants'
 
 
+/** Two kinds of account. Being a garant is a label a person asks for later, from their own account. */
 const ROLES = [
-  { value: 'borrower', label: 'Je veux financer mon activité' },
-  { value: 'garant', label: 'Je veux me porter garant' },
-  { value: 'org', label: 'Je représente une association' },
+  { value: 'borrower', label: 'Particulier' },
+  { value: 'org', label: 'Organisation caritative' },
 ]
 
 /**
@@ -29,14 +29,14 @@ export function SignUpForm({ onSubmit, loading = false, errors = {}, error, foot
         }}
       >
         {error && <Alert tone="error">{error}</Alert>}
-        <Select name="role" label="Votre profil" options={ROLES} defaultValue="borrower" />
+        <Select name="role" label="Type de compte" options={ROLES} defaultValue="borrower" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input name="last_name" label="Nom" icon={User} autoComplete="family-name" required error={errors.last_name} />
           <Input name="first_name" label="Prénom" icon={User} autoComplete="given-name" required error={errors.first_name} />
         </div>
         <Input name="cin" label="CIN" icon={CreditCard} inputMode="numeric" pattern="[0-9]{8}" maxLength={8} title="8 chiffres" required error={errors.cin} />
         <Input name="phone" label="Téléphone" placeholder="Téléphone (lié à Kashy)" icon={Phone} type="tel" autoComplete="tel" required error={errors.phone} />
-        <Input name="email" label="Email (optionnel)" placeholder="Email (optionnel)" icon={Mail} type="email" autoComplete="email" error={errors.email} />
+        <Input name="email" label="E-mail (facultatif)" placeholder="E-mail (facultatif)" icon={Mail} type="email" autoComplete="email" error={errors.email} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Select name="region" label="Gouvernorat" options={REGIONS} placeholder="Choisir…" required error={errors.region} />
           <Input name="activity" label="Activité" placeholder="Ex. artisane, épicier…" showLabel error={errors.activity} />

@@ -9,7 +9,7 @@ export const useAuth = () => useContext(AuthContext)
 
 /** Where each role lands after login. */
 // eslint-disable-next-line react-refresh/only-export-components
-export const homeFor = (role) => ({ borrower: '/app', garant: '/garant', lender_agent: '/lender', org: '/org' })[role] ?? '/app'
+export const homeFor = (role) => ({ borrower: '/app', lender_agent: '/lender', org: '/org' })[role] ?? '/app'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)

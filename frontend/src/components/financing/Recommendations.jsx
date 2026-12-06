@@ -17,7 +17,7 @@ export function InstitutionMark({ initials, size = 'md' }) {
 }
 
 /** Offers ranked for the user's profile. */
-export function Recommendations({ offers, onSelect, onFilter }) {
+export function Recommendations({ offers, onSelect, onFilter, itemTarget }) {
   return (
     <Card>
       <CardHeader
@@ -35,7 +35,8 @@ export function Recommendations({ offers, onSelect, onFilter }) {
             <button
               type="button"
               onClick={() => onSelect?.(o)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-2 py-3.5 text-left transition hover:bg-cream-50"
+              data-agent-target={itemTarget?.(o)}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-2 py-3.5 text-start transition hover:bg-cream-50"
             >
               <InstitutionMark initials={o.initials} />
               <span className="min-w-0 flex-1">

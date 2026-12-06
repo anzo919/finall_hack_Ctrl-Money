@@ -14,16 +14,18 @@ class User(AbstractUser):
     the phone is also the Kashy wallet identity.
     """
 
+    # Two kinds of account can sign up: a person or a charity. Being a garant is not an account type:
+    # it is a label a person asks for and earns (guarantees.GarantProfile). Lender agents are created
+    # by their institution, never through sign-up.
     ROLE_BORROWER = 'borrower'
-    ROLE_GARANT = 'garant'
     ROLE_ORG = 'org'
     ROLE_LENDER = 'lender_agent'
     ROLE_CHOICES = [
-        (ROLE_BORROWER, 'Emprunteur'),
-        (ROLE_GARANT, 'Garant'),
-        (ROLE_ORG, 'Organisation solidaire'),
+        (ROLE_BORROWER, 'Particulier'),
+        (ROLE_ORG, 'Organisation caritative'),
         (ROLE_LENDER, 'Agent IMF / banque'),
     ]
+    SIGNUP_ROLES = [ROLE_BORROWER, ROLE_ORG]
 
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_BORROWER)
     phone = models.CharField(max_length=20, unique=True)

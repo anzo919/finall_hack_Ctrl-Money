@@ -5,8 +5,10 @@ import { RoleLayout } from './pages/RoleLayout'
 import { Landing } from './pages/public/Landing'
 import { Login } from './pages/public/Login'
 import { Register } from './pages/public/Register'
+import { KashyConnect } from './pages/public/KashyConnect'
 import { Dashboard } from './pages/borrower/Dashboard'
 import { Onboarding } from './pages/borrower/Onboarding'
+import { Profile } from './pages/borrower/Profile'
 import { Documents } from './pages/borrower/Documents'
 import { Garants } from './pages/borrower/Garants'
 import { Group } from './pages/borrower/Group'
@@ -34,19 +36,19 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/connect/kashy" element={<KashyConnect />} />
 
             <Route element={<RoleLayout roles={['borrower']} />}>
               <Route path="/app" element={<Dashboard />} />
               <Route path="/app/onboarding" element={<Onboarding />} />
+              <Route path="/app/profile" element={<Profile />} />
               <Route path="/app/documents" element={<Documents />} />
               <Route path="/app/garants" element={<Garants />} />
               <Route path="/app/group" element={<Group />} />
               <Route path="/app/requests" element={<Requests />} />
-            </Route>
-            <Route element={<RoleLayout roles={['borrower', 'garant']} />}>
               <Route path="/garant" element={<GarantSpace />} />
             </Route>
-            <Route element={<RoleLayout roles={['borrower', 'garant', 'org']} />}>
+            <Route element={<RoleLayout roles={['borrower', 'org']} />}>
               <Route path="/solidarity" element={<Solidarity />} />
             </Route>
             <Route element={<RoleLayout roles={['lender_agent']} />}>

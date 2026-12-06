@@ -17,7 +17,7 @@ export function Hero({ onStart }) {
           Commencer
         </Button>
       </div>
-      <TunisiaScene className="pointer-events-none absolute right-0 bottom-0 -z-0 w-[70%] opacity-25 sm:w-[48%] sm:opacity-100" />
+      <TunisiaScene className="pointer-events-none absolute end-0 bottom-0 -z-0 w-[70%] opacity-25 sm:w-[48%] sm:opacity-100" />
     </section>
   )
 }

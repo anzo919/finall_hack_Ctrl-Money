@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from common.models import audit
+from common.models import audit, notify
 from integrations import kashy_client
 from profiles.models import get_profile
 from scoring.services import score_for
@@ -40,6 +40,9 @@ def _require(req, *stages):
 
 def event(req, stage, label, actor=None, public=True):
     CreditEvent.objects.create(request=req, stage=stage, label=label, actor=actor, public=public)
+    # The client hears about public steps they did not take themselves.
+    if public and (actor is None or actor.pk != req.borrower_id):
+        notify(req.borrower, f'credit.{stage.lower()}', label, 'Demande de crédit' + (f' · {req.institution.name}' if req.institution_id else ''), '/app/requests')
 
 
 # ---------------------------------------------------------------- applicant file
@@ -243,6 +246,18 @@ def decline_offer(req, user):
     req.save(update_fields=['status'])
     event(req, 'WITHDRAWN', 'Offre déclinée par le client', user)
     audit(user, 'credit.offer_declined', req)
+
+
+WITHDRAWABLE = ('SUBMITTED', 'INSTRUCTION', 'PRE_COMMITTEE', 'POSTPONED', 'OFFER')
+
+
+def withdraw(req, user, reason: str = ''):
+    """The client takes their request back, at any stage before the contract is signed."""
+    _require(req, *WITHDRAWABLE)
+    req.status = 'WITHDRAWN'
+    req.save(update_fields=['status'])
+    event(req, 'WITHDRAWN', 'Demande retirée par le client' + (f' : {reason[:200]}' if reason else ''), user)
+    audit(user, 'credit.withdrawn', req, reason=reason[:200])
 
 
 def sign_contract(req, user):

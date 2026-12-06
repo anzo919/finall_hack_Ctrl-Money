@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import api, { fieldErrors } from '../../lib/api'
 import { useApi } from '../../hooks/useApi'
-import { currentRequest, STATUS_BADGE } from '../../lib/credit'
+import { currentRequest, hasStageCard, STATUS_BADGE, WITHDRAWABLE } from '../../lib/credit'
 import { formatDate, formatTND } from '../../lib/format'
 import { RequestStage } from './RequestStage'
 
@@ -43,25 +43,61 @@ function ApplyModal({ offer, social, open, onClose, onDone }) {
       open={open}
       onClose={onClose}
       title={social ? 'Demande au fonds solidaire' : `Demande · ${offer?.institution}`}
-      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button disabled={!form.consent || busy} onClick={submit}>{busy ? 'Envoi…' : 'Envoyer ma demande'}</Button></>}
+      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button data-agent-target="credit-submit" data-agent-final disabled={!form.consent || busy} onClick={submit}>{busy ? 'Envoi…' : 'Envoyer ma demande'}</Button></>}
     >
       <div className="space-y-3">
         {(errors.detail || errors.offer) && <Alert tone="error">{errors.detail || errors.offer}</Alert>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="Montant (TND)" showLabel type="number" min="100" value={form.amount} onChange={set('amount')} error={errors.amount}
+          <Input data-agent-target="credit-amount" label="Montant (TND)" showLabel type="number" min="100" value={form.amount} onChange={set('amount')} error={errors.amount}
             hint={social ? 'Jusqu’à 10 000 TND' : `Jusqu’à ${formatTND(offer.maxAmount)}`} />
-          <Select label="Durée" options={[...new Set(months)].map((m) => ({ value: String(m), label: `${m} mois` }))} value={form.duration_months} onChange={set('duration_months')} error={errors.duration_months} />
+          <Select data-agent-target="credit-duration" label="Durée" options={[...new Set(months)].map((m) => ({ value: String(m), label: `${m} mois` }))} value={form.duration_months} onChange={set('duration_months')} error={errors.duration_months} />
         </div>
-        <Textarea label="À quoi servira ce crédit ?" value={form.purpose} onChange={set('purpose')} error={errors.purpose} />
+        <Textarea data-agent-target="credit-purpose" label="À quoi servira ce crédit ?" value={form.purpose} onChange={set('purpose')} error={errors.purpose} />
         {social && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Select label="Urgence du besoin" options={LEVELS} value={form.urgency} onChange={set('urgency')} />
             <Select label="Impact pour votre quartier" options={LEVELS} value={form.local_impact} onChange={set('local_impact')} />
           </div>
         )}
-        <Checkbox checked={form.consent} onChange={set('consent')}
-          label={social ? 'J’accepte que l’association de ma région consulte mon dossier.' : `J’accepte de partager mon dossier complet (score, documents, garants) avec ${offer?.institution}.`} />
+        <div data-agent-target="credit-consent"><Checkbox checked={form.consent} onChange={set('consent')}
+          label={social ? 'J’accepte que l’association de ma région consulte mon dossier.' : `J’accepte de partager mon dossier complet (score, documents, garants) avec ${offer?.institution}.`} /></div>
         {errors.consent && <p className="text-xs text-red-600">{errors.consent}</p>}
+      </div>
+    </Modal>
+  )
+}
+
+/** The client takes their request back, before the contract. The IMF sees the reason in its journal. */
+function WithdrawModal({ request, onClose, onDone }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.post(`/credit/requests/${request.id}/withdraw/`, { reason })
+      onDone()
+    } catch (e) {
+      setError(fieldErrors(e).detail ?? 'Le retrait n’a pas abouti. Réessayez.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Retirer ma demande ?"
+      footer={<><Button variant="ghost" onClick={onClose}>Garder ma demande</Button><Button variant="danger" disabled={busy} onClick={submit}>{busy ? 'Retrait…' : 'Retirer ma demande'}</Button></>}
+    >
+      <div className="space-y-3">
+        {error && <Alert tone="error">{error}</Alert>}
+        <p className="text-sm text-ink-700">
+          {request.institution ?? 'Le fonds solidaire'} arrêtera l’étude de votre dossier. Vous pourrez faire une nouvelle demande juste après.
+        </p>
+        <Textarea label="Pourquoi la retirez-vous ? (facultatif)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
       </div>
     </Modal>
   )
@@ -75,6 +111,7 @@ export function Requests() {
   const requests = useApi('/credit/requests/')
   const [selected, setSelected] = useState(null)
   const [modal, setModal] = useState(params.get('social') ? 'social' : null)
+  const [withdrawing, setWithdrawing] = useState(false)
 
   if (!offers.data || !requests.data) return <Loading />
   const current = currentRequest(requests.data)
@@ -90,7 +127,7 @@ export function Requests() {
       <h1 className="text-2xl font-extrabold tracking-tight text-forest-900 sm:text-3xl">Mes demandes</h1>
 
       {current ? (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className={hasStageCard(current) ? 'grid gap-5 lg:grid-cols-2' : 'space-y-5'}>
           <div className="space-y-5">
             <Card>
               <CardHeader title={current.institution ?? 'Fonds de solidarité'} subtitle={current.purpose} aside={<Badge variant={STATUS_BADGE[current.status]}>{current.status_label}</Badge>} />
@@ -100,10 +137,15 @@ export function Requests() {
                   <div key={k} className="rounded-xl bg-cream-50 px-2 py-2.5"><dt className="text-[11px] text-ink-500">{k}</dt><dd className="text-sm font-bold text-ink-900">{v}</dd></div>
                 ))}
               </dl>
+              {WITHDRAWABLE.includes(current.status) && (
+                <div className="mt-3 flex justify-end">
+                  <Button variant="danger" size="sm" onClick={() => setWithdrawing(true)}>Retirer ma demande</Button>
+                </div>
+              )}
             </Card>
             <RequestTracker steps={current.timeline} />
           </div>
-          <RequestStage r={current} onChange={onChange} />
+          {hasStageCard(current) && <RequestStage r={current} onChange={onChange} />}
         </div>
       ) : (
         <>
@@ -114,12 +156,12 @@ export function Requests() {
           )}
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-12">
             <div className="xl:col-span-4">
-              <Recommendations offers={offers.data.offers} onSelect={setSelected} onFilter={() => {}} />
+              <Recommendations offers={offers.data.offers} onSelect={setSelected} onFilter={() => {}} itemTarget={(o) => `offer-${o.id}`} />
             </div>
             <div className="md:col-span-2 xl:col-span-8">
               {offer && (
                 <>
-                  <OfferDetail offer={offer} score={offers.data.score} activity={user.activity} onApply={() => setModal('offer')} />
+                  <OfferDetail offer={offer} score={offers.data.score} activity={user.activity} onApply={() => setModal('offer')} applyTarget="offer-apply" />
                   {!offer.eligible && <Alert className="mt-3" tone="info">Score minimum pour cette offre : {offer.min_score}. Le vôtre : {offers.data.score}.</Alert>}
                 </>
               )}
@@ -134,7 +176,7 @@ export function Requests() {
                   <p className="text-sm text-ink-700">Chaque mois, les dons financent les projets les plus utiles pour la région, même avec un score en construction.</p>
                 </div>
               </div>
-              <Button variant="secondary" onClick={() => setModal('social')}>Demande solidaire</Button>
+              <Button data-agent-target="request-solidarity" variant="secondary" onClick={() => setModal('social')}>Demande solidaire</Button>
             </div>
           </Card>
         </>
@@ -153,6 +195,18 @@ export function Requests() {
             ))}
           </ul>
         </Card>
+      )}
+
+      {withdrawing && current && (
+        <WithdrawModal
+          request={current}
+          onClose={() => setWithdrawing(false)}
+          onDone={() => {
+            setWithdrawing(false)
+            toast('Demande retirée. Vous pouvez en faire une nouvelle.')
+            onChange()
+          }}
+        />
       )}
 
       {modal && (

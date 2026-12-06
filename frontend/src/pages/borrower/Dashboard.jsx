@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, TrendingUp } from 'lucide-react'
 import {
-  ActivityGraph, Alert, Badge, Button, Card, DashboardOverview, FinancialProfile, Loading, RequestTracker, Recommendations,
+  ActivityGraph, Alert, Badge, Button, Card, DashboardOverview, FinancialProfile, KashyWalletCard, Loading, RequestTracker, Recommendations,
 } from '../../components'
 import { useAuth } from '../../context/AuthContext'
 import { useApi } from '../../hooks/useApi'
@@ -15,6 +15,7 @@ export function Dashboard() {
   const offers = useApi('/offers/recommended/')
   const profile = useApi('/profile/')
   const requests = useApi('/credit/requests/')
+  const wallet = useApi('/wallet/')
 
   if (score.loading && !score.data) return <Loading />
   if (score.error) return <Alert tone="error">{score.error}</Alert>
@@ -38,12 +39,12 @@ export function Dashboard() {
         </Alert>
       )}
       {s.completion < 50 && (
-        <Alert tone="info" title="Complétez votre profil" action={<Button size="sm" rightIcon={ArrowRight} onClick={() => navigate('/app/onboarding')}>Continuer</Button>}>
+        <Alert tone="info" title="Complétez votre profil" action={<Button size="sm" rightIcon={ArrowRight} onClick={() => navigate('/app/profile')}>Continuer</Button>}>
           Chaque étape rend votre dossier plus solide auprès des institutions.
         </Alert>
       )}
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className="space-y-2">
+        <div className="space-y-2" data-agent-target="dashboard-score">
           <DashboardOverview user={{ firstName: user.first_name || user.name, name: user.name, score: s.score, completion: s.completion }} steps={steps} />
           {delta > 0 && (
             <p className="flex items-center gap-2 px-2 text-sm text-forest-700">
@@ -51,6 +52,9 @@ export function Dashboard() {
             </p>
           )}
         </div>
+        <div data-agent-target="dashboard-wallet"><KashyWalletCard wallet={wallet.data} /></div>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
         <FinancialProfile
           score={s.score}
           level={s.level}
@@ -60,17 +64,6 @@ export function Dashboard() {
           actions={s.next_steps}
           onSelectAction={(a) => navigate(ACTION_ROUTES[a.id] ?? '/app')}
         />
-      </div>
-      <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
-        {profile.data?.activity_map?.has_evidence ? (
-          <ActivityGraph data={profile.data.activity_map} subtitle="Ce que vos documents montrent de votre activité. Cliquez pour explorer et voir les pièces." />
-        ) : (
-          <Card tone="sun">
-            <p className="font-bold text-ink-900">Votre carte d’activité</p>
-            <p className="mt-1 text-sm text-ink-700">Ajoutez vos factures et une note vocale : l’IA dessinera qui sont vos fournisseurs, vos clients et vos revenus.</p>
-            <Button className="mt-4" size="sm" onClick={() => navigate('/app/documents')}>Ajouter mes documents</Button>
-          </Card>
-        )}
         {open ? (
           <div className="space-y-2">
             <RequestTracker steps={open.timeline} title={`Demande · ${open.institution ?? 'Fonds solidaire'}`} />
@@ -88,6 +81,19 @@ export function Dashboard() {
           </Card>
         ) : null}
       </div>
+      {profile.data?.activity_map?.has_evidence ? (
+        <ActivityGraph
+          data={profile.data.activity_map}
+          subtitle="Ce que vos documents montrent de votre activité. Cliquez pour explorer et voir les pièces."
+          onAddDocuments={() => navigate('/app/documents')}
+        />
+      ) : (
+        <Card tone="sun">
+          <p className="font-bold text-ink-900">Votre carte d’activité</p>
+          <p className="mt-1 text-sm text-ink-700">Ajoutez vos factures et une note vocale : l’IA dessinera qui sont vos fournisseurs, vos clients et vos revenus.</p>
+          <Button className="mt-4" size="sm" onClick={() => navigate('/app/documents')}>Ajouter mes documents</Button>
+        </Card>
+      )}
     </>
   )
 }

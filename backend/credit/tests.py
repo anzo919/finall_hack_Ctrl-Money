@@ -7,6 +7,7 @@ import shutil
 import tempfile
 from io import BytesIO
 
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -14,6 +15,7 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from common.models import AuditEvent
 from credit.models import CreditRequest, Offer
 
 TMP_MEDIA = tempfile.mkdtemp()
@@ -36,6 +38,9 @@ class DemoStoryTests(TestCase):
     def tearDownClass(cls):
         super().tearDownClass()
         shutil.rmtree(TMP_MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        cache.clear()  # the login throttle (20/min) is shared by every test in the run
 
     def client_for(self, phone):
         c = APIClient()
@@ -211,6 +216,18 @@ class DemoStoryTests(TestCase):
                                                    'purpose': 'Une autre demande', 'consent': True}, format='json')
         self.assertEqual(res.status_code, 400)
         self.assertIn('déjà une demande en cours', str(res.data), 'one active request at a time')
+
+    def test_client_can_withdraw_before_the_contract_and_apply_again(self):
+        Offer.objects.filter(institution__name='Enda Tamweel').update(min_score=0)
+        sarah = self.client_for('22111222')
+        req_id = self.apply_to_enda(sarah, amount=3000)
+        res = sarah.post(f'/api/credit/requests/{req_id}/withdraw/', {'reason': 'Je refais ma demande'}, format='json')
+        self.assertEqual(res.data['status'], 'WITHDRAWN', res.content)
+        self.assertTrue(AuditEvent.objects.filter(action='credit.withdrawn').exists())
+        self.assertEqual(sarah.post(f'/api/credit/requests/{req_id}/withdraw/').status_code, 400)  # already withdrawn
+        self.assertNotEqual(self.apply_to_enda(sarah, amount=2000), req_id)  # a new request is allowed
+        leila = self.client_for('70000001')
+        self.assertEqual(leila.post(f'/api/credit/requests/{req_id}/withdraw/').status_code, 403)
 
     def test_pool_allocation_ranks_and_funds(self):
         org = self.client_for('71000001')

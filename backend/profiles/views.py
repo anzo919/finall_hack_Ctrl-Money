@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from common.jobs import create_job, enqueue
 from common.models import Job, audit
-from common.permissions import IsBorrower
+from common.permissions import IsBorrower, has_role
 from common.views import job_status_response
 from integrations import bank_client, kashy_client
 from scoring.services import recompute
@@ -66,8 +66,14 @@ class IdentityView(APIView):
         return Response(profile_public(profile))
 
 
+IsPersonOrCharity = has_role('borrower', 'org')
+
+
 class KashyConnectView(APIView):
-    permission_classes = [IsBorrower]
+    """Create or link the Kashy wallet of the account. Asked right after sign-up: Tamweel+ runs on the wallet.
+    The demo goes through a simulated Kashy consent page; the real flow is an OAuth-style redirect to Kashy."""
+
+    permission_classes = [IsPersonOrCharity]
 
     def post(self, request):
         profile = get_profile(request.user)
@@ -76,9 +82,44 @@ class KashyConnectView(APIView):
         profile.kashy_wallet_id = wallet['wallet_id']
         profile.kashy_summary = kashy_client.activity_summary(request.user.phone)
         profile.save(update_fields=['kashy_status', 'kashy_wallet_id', 'kashy_summary', 'updated_at'])
-        audit(request.user, 'kashy.linked', profile, wallet=wallet['wallet_id'])
-        recompute(request.user)
+        audit(request.user, 'kashy.created' if wallet['created'] else 'kashy.linked', profile, wallet=wallet['wallet_id'])
+        if request.user.role == 'borrower':
+            recompute(request.user)
         return Response(profile_public(profile))
+
+
+class WalletView(APIView):
+    """The Kashy wallet shown on the home page: balance and latest movements."""
+
+    permission_classes = [IsPersonOrCharity]
+
+    def get(self, request):
+        profile = get_profile(request.user)
+        if profile.kashy_status != 'linked':
+            return Response({'status': 'none'})
+        w = kashy_client.wallet(request.user.phone)
+        return Response({
+            'status': 'linked', 'wallet_id': profile.kashy_wallet_id or w['wallet_id'], 'phone': request.user.phone,
+            'balance': float(w['balance']), 'currency': w['currency'], 'as_of': w['as_of'],
+            'movements': [{'id': m['id'], 'at': m['at'], 'label': m['label'], 'amount': float(m['amount']), 'source': m['source']}
+                          for m in w['movements']],
+            'demo': True,
+        })
+
+
+def start_bank_verification(user, bank):
+    """Ask the bank for its report (a job). Shared by the profile page and the assistant."""
+    if bank not in bank_client.BANKS:
+        raise serializers.ValidationError({'bank_name': 'Choisissez votre banque dans la liste.'})
+    with transaction.atomic():
+        profile = get_profile(user)
+        profile.bank_name = bank
+        profile.bank_status = 'pending'
+        profile.save(update_fields=['bank_name', 'bank_status', 'updated_at'])
+        job = create_job(user, 'BANK_VERIFY', profile, {'delay': 1.5})
+        enqueue(job)
+    audit(user, 'bank.verification_requested', profile, bank=bank)
+    return job
 
 
 class BankVerifyView(APIView):
@@ -86,17 +127,7 @@ class BankVerifyView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
-        bank = request.data.get('bank_name')
-        if bank not in bank_client.BANKS:
-            raise serializers.ValidationError({'bank_name': 'Choisissez votre banque dans la liste.'})
-        with transaction.atomic():
-            profile = get_profile(request.user)
-            profile.bank_name = bank
-            profile.bank_status = 'pending'
-            profile.save(update_fields=['bank_name', 'bank_status', 'updated_at'])
-            job = create_job(request.user, 'BANK_VERIFY', profile, {'delay': 1.5})
-            enqueue(job)
-        audit(request.user, 'bank.verification_requested', profile, bank=bank)
+        job = start_bank_verification(request.user, request.data.get('bank_name'))
         return Response(job.public(), status=202)
 
     def get(self, request):

@@ -3,6 +3,7 @@ import { Users } from 'lucide-react'
 import { Alert, Button, Card, CardHeader, EmptyState, GuaranteeGroupCard, Input, Loading, Modal, useToast } from '../../components'
 import api, { apiError } from '../../lib/api'
 import { useApi } from '../../hooks/useApi'
+import { BackToProfile } from './BackToProfile'
 
 export function Group() {
   const toast = useToast()
@@ -40,6 +41,7 @@ export function Group() {
 
   return (
     <>
+      <BackToProfile section="social" />
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-forest-900 sm:text-3xl">Groupe de Garantie</h1>
         <p className="mt-1 text-sm text-ink-700">Un cercle de personnes qui se font confiance et se portent garantes les unes des autres. Les institutions voient le groupe comme une seule responsabilité partagée.</p>
@@ -68,7 +70,7 @@ export function Group() {
           <GuaranteeGroupCard group={group} onInvite={() => setInvite({ open: true, phone: '', error: '' })} />
           <Card tone="leaf">
             <p className="font-bold text-ink-900">Comment ça marche</p>
-            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-ink-700">
+            <ul className="mt-2 list-disc space-y-1.5 ps-5 text-sm text-ink-700">
               <li>Le score commun est la moyenne des scores des membres.</li>
               <li>À partir de 3 membres, chacun gagne des points de confiance sociale.</li>
               <li>Chaque membre accède à des procédures plus simples auprès des institutions.</li>

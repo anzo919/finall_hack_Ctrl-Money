@@ -7,7 +7,7 @@ import { formatTND } from '../../lib/format'
  * Full offer card with a visual on the left (photo or illustration)
  * and the "why this offer" explanation tied to the user's score.
  */
-export function OfferDetail({ offer, score, activity, image, onApply }) {
+export function OfferDetail({ offer, score, activity, image, onApply, applyTarget }) {
   const rows = [
     { icon: Banknote, label: 'Montant', value: `Jusqu’à ${formatTND(offer.maxAmount)}` },
     { icon: CalendarRange, label: 'Durée', value: offer.duration },
@@ -54,7 +54,7 @@ export function OfferDetail({ offer, score, activity, image, onApply }) {
             {activity ? ` (${activity.toLowerCase()})` : ''}.
           </p>
         </div>
-        <Button fullWidth className="mt-5" rightIcon={ArrowRight} onClick={() => onApply?.(offer)}>
+        <Button fullWidth className="mt-5" rightIcon={ArrowRight} onClick={() => onApply?.(offer)} data-agent-target={applyTarget}>
           Demander ce financement
         </Button>
       </div>

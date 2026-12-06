@@ -18,7 +18,7 @@ export function ScoreChecklist({ items, onSelect, embedded = false }) {
               type="button"
               disabled={it.done}
               onClick={() => onSelect?.(it)}
-              className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-cream-200 bg-white p-3 text-left transition hover:border-sun-300 hover:bg-sun-50 disabled:cursor-default disabled:opacity-60 disabled:hover:border-cream-200 disabled:hover:bg-white"
+              className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-cream-200 bg-white p-3 text-start transition hover:border-sun-300 hover:bg-sun-50 disabled:cursor-default disabled:opacity-60 disabled:hover:border-cream-200 disabled:hover:bg-white"
             >
               <IconTile icon={Icon} tone={it.done ? 'leaf' : 'sun'} />
               <span className="min-w-0 flex-1">

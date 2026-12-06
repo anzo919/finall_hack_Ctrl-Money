@@ -6,6 +6,7 @@ import {
 import api, { apiError, fieldErrors } from '../../lib/api'
 import { useApi } from '../../hooks/useApi'
 import { formatDate, formatTND } from '../../lib/format'
+import { BackToProfile } from './BackToProfile'
 
 const STATUS = { pending: ['sun', 'En attente'], accepted: ['success', 'Acceptée'], declined: ['neutral', 'Déclinée'], cancelled: ['neutral', 'Annulée'] }
 
@@ -58,13 +59,14 @@ export function Garants() {
 
   return (
     <>
+      <BackToProfile section="social" />
       <PageBanner title="Mes garants" subtitle="Une personne de confiance se porte garante : votre score et votre dossier en sortent renforcés." illustration={<GarantIllustration className="h-full max-h-40 w-auto" />} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader icon={ShieldCheck} title="Demander un garant" subtitle="Le garant doit avoir un profil validé sur Tamweel+." />
           <form className="flex items-end gap-2" onSubmit={lookup}>
-            <Input label="Numéro du garant" icon={Phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} error={errors.phone || errors.garant_phone} required />
-            <Button type="submit" variant="outline" size="icon" className="mb-0.5 size-11" aria-label="Rechercher"><Search className="size-4" /></Button>
+            <Input data-agent-target="garant-phone" label="Numéro du garant" icon={Phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} error={errors.phone || errors.garant_phone} required />
+            <Button data-agent-target="garant-search" type="submit" variant="outline" size="icon" className="mb-0.5 size-11" aria-label="Rechercher"><Search className="size-4" /></Button>
           </form>
           {found && (
             <form className="mt-5 space-y-3" onSubmit={send}>
@@ -77,12 +79,12 @@ export function Garants() {
               </div>
               {errors.detail && <Alert tone="error">{errors.detail}</Alert>}
               <div className="grid gap-3 sm:grid-cols-2">
-                <Input label="Montant garanti (TND)" showLabel type="number" min="100" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} error={errors.amount} required />
-                <Select label="Durée" options={['12', '24', '36'].map((v) => ({ value: v, label: `${v} mois` }))} value={form.duration_months} onChange={(e) => setForm({ ...form, duration_months: e.target.value })} />
+                <Input data-agent-target="garant-amount" label="Montant garanti (TND)" showLabel type="number" min="100" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} error={errors.amount} required />
+                <Select data-agent-target="garant-duration" label="Durée" options={['12', '24', '36'].map((v) => ({ value: v, label: `${v} mois` }))} value={form.duration_months} onChange={(e) => setForm({ ...form, duration_months: e.target.value })} />
               </div>
               <Select label="Institution visée" options={institutions} placeholder="Pas encore choisie" value={form.institution_name} onChange={(e) => setForm({ ...form, institution_name: e.target.value })} />
-              <Textarea label="Message" placeholder="Expliquez votre projet en quelques mots." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
-              <Button type="submit" fullWidth disabled={busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</Button>
+              <Textarea data-agent-target="garant-message" label="Message" placeholder="Expliquez votre projet en quelques mots." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
+              <Button data-agent-target="garant-submit" data-agent-final type="submit" fullWidth disabled={busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</Button>
             </form>
           )}
           {!found && <p className="mt-4 text-xs text-ink-500">Démo : Ahmed Ben Ali, garant validé — 98 765 432.</p>}

@@ -43,7 +43,7 @@ export function Avatar({ src, name, size = 48, verified = false, ring = false, c
       )}
       {verified && (
         <span
-          className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-forest-600 text-white ring-2 ring-white"
+          className="absolute end-0 bottom-0 grid place-items-center rounded-full bg-forest-600 text-white ring-2 ring-white"
           style={{ width: tick, height: tick }}
           title="Vérifié"
         >

@@ -21,14 +21,14 @@ export function Select({ label, options, error, hint, className, placeholder, ..
   return (
     <Field id={id} label={label} error={error} hint={hint} className={className}>
       <div className="relative">
-        <select id={id} aria-invalid={!!error} className={cn(control, 'h-11 appearance-none pr-10 pl-3.5', error ? 'border-red-300' : 'border-ink-200')} {...props}>
+        <select id={id} aria-invalid={!!error} className={cn(control, 'h-11 appearance-none pe-10 ps-3.5', error ? 'border-red-300' : 'border-ink-200')} {...props}>
           {placeholder && <option value="">{placeholder}</option>}
           {options.map((o) => {
             const value = typeof o === 'string' ? o : o.value
             return <option key={value} value={value}>{typeof o === 'string' ? o : o.label}</option>
           })}
         </select>
-        <ChevronDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-ink-400" aria-hidden />
+        <ChevronDown className="pointer-events-none absolute top-1/2 end-3.5 size-4 -translate-y-1/2 text-ink-400" aria-hidden />
       </div>
     </Field>
   )

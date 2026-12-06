@@ -17,7 +17,7 @@ export function Timeline({ steps, className }) {
               <span
                 aria-hidden
                 className={cn(
-                  'absolute top-7 left-[13px] h-[calc(100%-1.75rem)] w-0.5',
+                  'absolute top-7 start-[13px] h-[calc(100%-1.75rem)] w-0.5',
                   s.status === 'done' ? 'bg-forest-600' : 'bg-ink-200',
                 )}
               />

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
-import { Button, Logo, LogoMark } from '../../components'
+import { Button, LanguageSwitch, Logo, LogoMark } from '../../components'
+import { lang, LANGS, setLang } from '../../lib/i18n'
 
 export function PublicHeader() {
   return (
@@ -9,6 +10,7 @@ export function PublicHeader() {
         <Logo className="hidden sm:flex" />
       </Link>
       <nav className="flex items-center gap-1.5 sm:gap-2">
+        <LanguageSwitch compact value={lang} options={LANGS} onChange={setLang} />
         <Button as={Link} to="/login" variant="ghost" size="sm">Se connecter</Button>
         <Button as={Link} to="/register" size="sm">Créer un compte</Button>
       </nav>

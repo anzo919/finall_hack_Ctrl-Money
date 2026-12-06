@@ -40,7 +40,7 @@ export function ScoreRing({ value, max = 100, size = 120, stroke = 10, theme = '
             {suffix}
           </span>
           {!suffix && (
-            <span className={cn('ml-0.5 font-medium', dark ? 'text-white/70' : 'text-ink-500')} style={{ fontSize: size * 0.11 }}>
+            <span className={cn('ms-0.5 font-medium', dark ? 'text-white/70' : 'text-ink-500')} style={{ fontSize: size * 0.11 }}>
               /{max}
             </span>
           )}

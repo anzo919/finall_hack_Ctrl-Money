@@ -102,7 +102,7 @@ export function IdentityVerification({ onValidate, loading = false, verified = f
             <figure key={i} className="flex flex-col gap-3">
               <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-cream-200 bg-cream-100">
                 <img src={s.url} alt={`Aperçu de la face ${i + 1} de la CIN`} className="size-full object-cover" />
-                <span className="absolute top-3 left-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-forest-800 shadow-card">
+                <span className="absolute top-3 start-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-forest-800 shadow-card">
                   Face {i + 1}
                 </span>
               </div>
@@ -122,7 +122,7 @@ export function IdentityVerification({ onValidate, loading = false, verified = f
           <div className="relative mx-auto grid aspect-[4/3] w-full max-w-xs place-items-center overflow-hidden rounded-2xl bg-cream-100">
             <IdScanIllustration className={cn('w-4/5 transition-transform duration-500', count === 1 && '[transform:rotateY(180deg)]')} />
             {count === 1 && (
-              <span className="absolute top-3 left-3 grid size-9 place-items-center rounded-full bg-white text-forest-700 shadow-card">
+              <span className="absolute top-3 start-3 grid size-9 place-items-center rounded-full bg-white text-forest-700 shadow-card">
                 <Repeat2 className="size-4" aria-hidden />
               </span>
             )}
@@ -132,7 +132,7 @@ export function IdentityVerification({ onValidate, loading = false, verified = f
                   key={i}
                   src={s.url}
                   alt="Face déjà enregistrée"
-                  className="absolute right-3 bottom-3 h-14 w-20 rounded-lg border-2 border-white object-cover shadow-card"
+                  className="absolute end-3 bottom-3 h-14 w-20 rounded-lg border-2 border-white object-cover shadow-card"
                 />
               ) : null,
             )}

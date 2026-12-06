@@ -41,7 +41,7 @@ function DocumentPreview({ docs }) {
           </a>
         )}
         <div className="flex items-center justify-between gap-3 border-t border-cream-200 px-3 py-2 text-xs">
-          <span className="min-w-0 truncate text-ink-700"><FileText className="mr-1 inline size-3.5" aria-hidden />{doc.name}</span>
+          <span className="min-w-0 truncate text-ink-700"><FileText className="me-1 inline size-3.5" aria-hidden />{doc.name}</span>
           <a href={url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-semibold text-forest-700 hover:underline">
             Ouvrir <ExternalLink className="size-3.5" aria-hidden />
           </a>
@@ -138,7 +138,7 @@ export function GraphNodePanel({ item, graph, onClose, onOpenNode, onDecide }) {
                   {n.detail.map(([k, v]) => (
                     <div key={k} className="flex justify-between gap-4 py-2">
                       <dt className="text-ink-500">{k}</dt>
-                      <dd className="text-right font-semibold text-ink-900">{v}</dd>
+                      <dd className="text-end font-semibold text-ink-900">{v}</dd>
                     </div>
                   ))}
                 </dl>
@@ -155,7 +155,7 @@ export function GraphNodePanel({ item, graph, onClose, onOpenNode, onDecide }) {
                     <button
                       type="button"
                       onClick={() => onOpenNode(isLink ? { type: 'node', data: r } : { type: 'link', data: r })}
-                      className="block w-full cursor-pointer rounded-xl bg-sun-50 px-3 py-2 text-left text-sm hover:bg-sun-100"
+                      className="block w-full cursor-pointer rounded-xl bg-sun-50 px-3 py-2 text-start text-sm hover:bg-sun-100"
                     >
                       <span className="block font-semibold text-ink-900">{r.label}</span>
                       <span className="block text-xs text-ink-500">{isLink ? r.value : r.description}</span>

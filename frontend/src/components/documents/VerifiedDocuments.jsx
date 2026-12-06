@@ -34,7 +34,7 @@ export function VerifiedDocuments({ documents, onView, title = 'Documents Vérif
         {documents.map((d) => (
           <li
             key={d.id}
-            className="flex flex-col gap-3 rounded-2xl bg-cream-50 p-4 lg:rounded-none lg:bg-transparent lg:px-4 lg:py-0 lg:first:pl-0"
+            className="flex flex-col gap-3 rounded-2xl bg-cream-50 p-4 lg:rounded-none lg:bg-transparent lg:px-4 lg:py-0 lg:first:ps-0"
           >
             <div className="flex gap-4">
               <DocThumb />

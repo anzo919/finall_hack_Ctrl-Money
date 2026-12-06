@@ -20,7 +20,11 @@ export function Documents() {
       <h1 className="text-2xl font-extrabold tracking-tight text-forest-900 sm:text-3xl">Mes documents</h1>
       {a.error && <Alert tone="error">{a.error}</Alert>}
       <div className="grid gap-5 lg:grid-cols-2">
+        <div id="add-pieces" className="scroll-mt-24" data-agent-target="documents-upload">
         <DocumentUpload onSubmit={(payload) => a.upload(payload, project ?? undefined)} loading={a.uploading || a.analysing}>
+          {a.profile.data.activity_map?.has_evidence && (
+            <Alert tone="info" className="mb-4">Vous pouvez ajouter des pièces à tout moment. Elles sont recoupées avec celles déjà envoyées et votre carte d’activité se met à jour. Les informations déjà confirmées restent confirmées.</Alert>
+          )}
           <Textarea
             className="mb-4"
             label="Votre projet"
@@ -29,6 +33,7 @@ export function Documents() {
             hint="Enregistré avec votre prochain envoi."
           />
         </DocumentUpload>
+        </div>
         {showProgress ? (
           <AnalysisProgress progress={a.job?.progress ?? 0} stage={a.job?.stage} failed={a.job?.state === 'FAILED'} error={a.job?.error} onRetry={a.job?.can_retry ? a.retry : undefined} />
         ) : (
@@ -36,7 +41,13 @@ export function Documents() {
         )}
       </div>
       {showProgress && a.facts.data?.length > 0 && <FactsReview facts={a.facts.data} onDecide={a.decide} />}
-      {a.profile.data.activity_map?.has_evidence && <ActivityGraph data={a.profile.data.activity_map} onDecide={a.decide} />}
+      {a.profile.data.activity_map?.has_evidence && (
+        <ActivityGraph
+          data={a.profile.data.activity_map}
+          onDecide={a.decide}
+          onAddDocuments={() => document.getElementById('add-pieces')?.scrollIntoView({ behavior: 'smooth' })}
+        />
+      )}
 
       <Card>
         <CardHeader icon={FileText} title="Documents analysés" subtitle={`${docs.length} document(s)`} />

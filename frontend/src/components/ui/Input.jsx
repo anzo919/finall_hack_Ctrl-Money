@@ -16,7 +16,7 @@ export function Input({ label, showLabel = false, icon: Icon, error, hint, class
         {label}
       </label>
       <div className="relative">
-        {Icon && <Icon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-400" aria-hidden />}
+        {Icon && <Icon className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-ink-400" aria-hidden />}
         <input
           id={inputId}
           aria-invalid={!!error}
@@ -25,7 +25,7 @@ export function Input({ label, showLabel = false, icon: Icon, error, hint, class
           className={cn(
             'h-11 w-full rounded-xl border bg-white text-sm text-ink-900 placeholder:text-ink-400 transition',
             'focus:border-sun-400 focus:ring-4 focus:ring-sun-100 focus:outline-none',
-            Icon ? 'pl-10 pr-3.5' : 'px-3.5',
+            Icon ? 'ps-10 pe-3.5' : 'px-3.5',
             error ? 'border-red-300' : 'border-ink-200',
           )}
           {...props}

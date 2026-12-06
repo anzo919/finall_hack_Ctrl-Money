@@ -37,7 +37,7 @@ export function GuaranteeRequestCard({ request, onAccept, onDecline }) {
           <p className="font-bold text-ink-900">{request.from}</p>
           {request.activity && <p className="text-sm text-ink-500">{request.activity}</p>}
         </div>
-        <div className="ml-auto text-right">
+        <div className="ms-auto text-end">
           <p className="text-xs text-ink-500">Score</p>
           <p className="text-lg font-extrabold text-forest-700">{request.score}</p>
         </div>

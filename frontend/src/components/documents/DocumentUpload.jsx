@@ -23,7 +23,10 @@ export function DocumentUpload({ onSubmit, loading = false, children }) {
       </p>
       <VoiceNoteRecorder onChange={setVoice} />
       <div className="mt-auto flex justify-end pt-5">
-        <Button variant="secondary" size="sm" className="px-6" disabled={!files.length || loading} onClick={() => onSubmit?.({ files, voice })}>
+        <Button variant="secondary" size="sm" className="px-6" disabled={!files.length || loading} onClick={async () => {
+          // onSubmit may resolve to a truthy value once sent: the list is then cleared for the next pieces.
+          if (await onSubmit?.({ files, voice })) setFiles([])
+        }}>
           {loading ? 'Envoi…' : 'Lancer l’analyse'}
         </Button>
       </div>

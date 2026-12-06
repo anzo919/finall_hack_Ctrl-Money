@@ -6,7 +6,11 @@ from django.db.models import Sum
 
 
 class GarantProfile(models.Model):
-    """A person who can vouch for borrowers. Active only after platform validation."""
+    """
+    The garant label of a person (any individual account can ask for it). The person files a request
+    with the needed proofs; it is checked against the criteria (guarantees.views.garant_criteria) and
+    the label becomes active only after that review.
+    """
 
     STATUSES = [('draft', 'Brouillon'), ('pending', 'En validation'), ('active', 'Actif'), ('rejected', 'Refusé')]
 
@@ -18,6 +22,7 @@ class GarantProfile(models.Model):
     commitments = models.CharField(max_length=160, blank=True, default='Aucun')
     status = models.CharField(max_length=10, choices=STATUSES, default='draft')
     validation_route = models.CharField(max_length=20, blank=True)  # documents | wallet
+    review_note = models.CharField(max_length=240, blank=True)  # why a request was refused, shown to the person
     submitted_at = models.DateTimeField(null=True, blank=True)
     validated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -25,7 +30,7 @@ class GarantProfile(models.Model):
     @property
     def capacity(self) -> Decimal:
         """How much this person can guarantee in total: about one year of income, capped."""
-        return min(self.monthly_income * 12, Decimal('60000')).quantize(Decimal('1'))
+        return min(Decimal(self.monthly_income or 0) * 12, Decimal('60000')).quantize(Decimal('1'))
 
     @property
     def committed(self) -> Decimal:

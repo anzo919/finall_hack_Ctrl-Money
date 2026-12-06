@@ -261,7 +261,7 @@ export function LenderWorkflow({ req, onChange }) {
       {s === 'PRE_COMMITTEE' && <Committee req={req} onChange={onChange} />}
       {s === 'POSTPONED' && (
         <Waiting icon={MessageSquare} title="En attente du complément client">
-          <ul className="list-disc pl-5">{req.requested_items.map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="list-disc ps-5">{req.requested_items.map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="mt-2 text-ink-500">Le dossier revient en instruction dès que le client répond.</p>
         </Waiting>
       )}
@@ -283,7 +283,7 @@ export function LenderWorkflow({ req, onChange }) {
         </Alert>
       )}
       {s === 'REJECTED' && <Alert tone="error" title="Demande refusée">{req.client_message}</Alert>}
-      {s === 'WITHDRAWN' && <Alert tone="info" title="Offre déclinée par le client" />}
+      {s === 'WITHDRAWN' && <Alert tone="info" title="Demande retirée par le client">Le motif éventuel figure dans le journal.</Alert>}
       {s !== 'INSTRUCTION' && <InternalRecord req={req} />}
       <Journal req={req} />
     </div>

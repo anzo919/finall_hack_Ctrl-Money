@@ -13,7 +13,7 @@ const GROUPS = [
   { id: 'contract', label: 'Offre et contrat', match: ['OFFER', 'CONTRACT'] },
   { id: 'payment', label: 'Paiement', match: ['PAYMENT'] },
   { id: 'disbursed', label: 'Versées', match: ['DISBURSED', 'CLOSED'] },
-  { id: 'closed', label: 'Refusées', match: ['REJECTED', 'WITHDRAWN'] },
+  { id: 'closed', label: 'Refusées ou retirées', match: ['REJECTED', 'WITHDRAWN'] },
 ]
 
 export function LenderQueue() {
@@ -33,13 +33,13 @@ export function LenderQueue() {
         {rows.map((r) => (
           <li key={r.id}>
             <button type="button" onClick={() => navigate(`/lender/requests/${r.id}`)}
-              className="flex w-full cursor-pointer flex-wrap items-center gap-3 rounded-2xl border border-cream-200 bg-white p-3 text-left transition hover:border-sun-300 hover:bg-sun-50 sm:flex-nowrap">
+              className="flex w-full cursor-pointer flex-wrap items-center gap-3 rounded-2xl border border-cream-200 bg-white p-3 text-start transition hover:border-sun-300 hover:bg-sun-50 sm:flex-nowrap">
               <Avatar name={r.borrower.name} size={44} />
               <span className="min-w-0 flex-1">
                 <span className="block font-bold text-ink-900">{r.borrower.name}</span>
                 <span className="block truncate text-xs text-ink-500">{[r.borrower.activity, r.borrower.region].filter(Boolean).join(' · ')} — {r.purpose}</span>
               </span>
-              <span className="text-right">
+              <span className="text-end">
                 <span className="block font-bold text-ink-900">{formatTND(r.terms?.approved_amount ?? r.amount)}</span>
                 <span className="block text-xs text-ink-500">{r.terms?.approved_months ?? r.duration_months} mois · {formatDate(r.created_at)}</span>
               </span>

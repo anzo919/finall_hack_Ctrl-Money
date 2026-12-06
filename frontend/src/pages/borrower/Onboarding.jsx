@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FilePlus2, SkipForward } from 'lucide-react'
 import {
-  ActivityGraph, Alert, AnalysisProgress, Button, ConnectAccounts, DocumentUpload, FactsReview, IdentityVerification, Loading,
-  Modal, Select, Textarea, WizardStepper, useToast,
+  ActivityGraph, Alert, AnalysisProgress, Button, Card, DocumentUpload, FactsReview, IdentityVerification, Loading, Textarea, WizardStepper, useToast,
 } from '../../components'
 import api, { apiError } from '../../lib/api'
-import { useJobPoll } from '../../hooks/useJobPoll'
 import { useAnalysis } from './useAnalysis'
+import { BankSection } from './BankSection'
 
+/** First visit only. Every step can be skipped: each one has its own section in « Mon profil » afterwards. */
 const STEPS = [
   { id: 1, name: 'Identité' },
-  { id: 2, name: 'Comptes' },
+  { id: 2, name: 'Banque' },
   { id: 3, name: 'Documents' },
   { id: 4, name: 'Analyse' },
 ]
@@ -23,25 +23,21 @@ export function Onboarding() {
   const a = useAnalysis({ onAnalysed: () => toast('Analyse terminée : vérifiez les informations extraites.') })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [bankOpen, setBankOpen] = useState(false)
-  const [bank, setBank] = useState('')
-  const [bankPolling, setBankPolling] = useState(false)
   const [project, setProject] = useState(null)
-
-  useJobPoll(bankPolling ? '/profile/bank/verify/' : null, {
-    onDone: async (j) => {
-      setBankPolling(false)
-      await a.profile.reload()
-      toast(j.state === 'SUCCEEDED' ? 'Rapport bancaire reçu et vérifié.' : 'La vérification bancaire a échoué.', j.state === 'SUCCEEDED' ? 'success' : 'error')
-    },
-  })
 
   const p = a.profile.data
   if (!p || a.docs.loading && !a.docs.data) return <Loading />
 
-  const reached = a.latest ? 4 : p.kashy_status === 'linked' || p.bank_status !== 'none' ? 3 : p.identity_status === 'verified' ? 2 : 1
-  const current = Math.min(Number(params.get('step')) || reached, 4)
+  const done = [
+    p.identity_status === 'verified' && 1,
+    p.bank_status === 'verified' && 2,
+    a.started && 3,
+    a.job?.state === 'SUCCEEDED' && 4,
+  ].filter(Boolean)
+  const firstOpen = STEPS.find((x) => !done.includes(x.id))?.id ?? 4
+  const current = Math.min(Number(params.get('step')) || firstOpen, 4)
   const go = (step) => setParams({ step: String(step) })
+  const finish = () => navigate('/app/profile')
 
   const run = async (fn, success) => {
     setBusy(true)
@@ -68,43 +64,36 @@ export function Onboarding() {
       go(2)
     }, 'Identité vérifiée.')
 
-  const linkKashy = () => run(async () => {
-    await api.post('/profile/kashy/connect/', {})
-    await a.profile.reload()
-  }, 'Portefeuille Kashy connecté.')
-
-  const verifyBank = () => run(async () => {
-    await api.post('/profile/bank/verify/', { bank_name: bank })
-    setBankOpen(false)
-    await a.profile.reload()
-    setBankPolling(true)
-  }, 'Demande envoyée à votre banque.')
-
   const sendDocs = async (payload) => {
     const batch = await a.upload(payload, project ?? p.project_description)
     if (batch) go(4)
+    return batch
   }
 
   return (
     <>
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-forest-900 sm:text-3xl">Construisons votre profil</h1>
-        <p className="mt-1 text-sm text-ink-700">Quatre étapes, quelques minutes. Vous pouvez revenir à tout moment.</p>
+        <p className="mt-1 text-sm text-ink-700">Quatre étapes, quelques minutes. Chacune peut être passée et reprise plus tard depuis Mon profil.</p>
       </div>
-      <WizardStepper steps={STEPS} currentStep={current} reachedStep={reached} onSelect={go} />
+      <WizardStepper steps={STEPS} currentStep={current} doneSteps={done} onSelect={go} />
       {(error || a.error) && <Alert tone="error">{error || a.error}</Alert>}
 
       <div className="mx-auto max-w-2xl space-y-5">
         {current === 1 && <IdentityVerification onValidate={sendIdentity} loading={busy} verified={p.identity_status === 'verified'} />}
 
         {current === 2 && (
-          <ConnectAccounts
-            kashyConnected={p.kashy_status === 'linked'}
-            bankConnected={p.bank_status === 'verified'}
-            bankPending={p.bank_status === 'pending' || bankPolling}
-            onConnectKashy={linkKashy}
-            onConnectBank={() => setBankOpen(true)}
-            onNoBank={() => go(3)}
+          <BankSection
+            profile={p}
+            onChange={a.profile.reload}
+            footer={
+              <button type="button" onClick={() => go(3)} className="mx-auto mt-4 block cursor-pointer text-center text-xs">
+                <span className="font-semibold text-ink-900 underline underline-offset-2">Je n’ai pas de compte bancaire</span>
+                <span className="mt-0.5 flex items-center justify-center gap-1 text-sun-700">
+                  Ajoutez vos documents, notre IA s’en charge <ArrowRight className="size-3" aria-hidden />
+                </span>
+              </button>
+            }
           />
         )}
 
@@ -121,7 +110,15 @@ export function Onboarding() {
           </DocumentUpload>
         )}
 
-        {current === 4 && (
+        {current === 4 && !a.started && (
+          <Card tone="sun">
+            <p className="font-bold text-ink-900">Pas encore de documents analysés</p>
+            <p className="mt-1 text-sm text-ink-700">Ajoutez quelques factures, un cahier de ventes ou une facture STEG : l’IA dessine votre carte d’activité.</p>
+            <Button className="mt-4" size="sm" leftIcon={FilePlus2} onClick={() => go(3)}>Ajouter mes documents</Button>
+          </Card>
+        )}
+
+        {current === 4 && a.started && (
           <>
             <AnalysisProgress
               progress={a.job?.progress ?? 0}
@@ -132,38 +129,25 @@ export function Onboarding() {
               engine={a.latest?.engine}
             />
             {a.job?.state === 'SUCCEEDED' && a.facts.data && <FactsReview facts={a.facts.data} onDecide={a.decide} />}
-            {a.job?.state === 'SUCCEEDED' && a.profile.data?.activity_map?.has_evidence && <ActivityGraph data={a.profile.data.activity_map} onDecide={a.decide} />}
+            {a.job?.state === 'SUCCEEDED' && a.profile.data?.activity_map?.has_evidence && (
+              <ActivityGraph data={a.profile.data.activity_map} onDecide={a.decide} onAddDocuments={() => go(3)} />
+            )}
           </>
         )}
 
-        <div className="flex justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="ghost" leftIcon={ArrowLeft} disabled={current === 1} onClick={() => go(current - 1)}>Retour</Button>
           {current < 4 ? (
-            <Button variant="secondary" rightIcon={ArrowRight} disabled={current >= reached && current !== 2} onClick={() => go(current + 1)}>
-              Continuer
-            </Button>
+            done.includes(current) ? (
+              <Button variant="secondary" rightIcon={ArrowRight} onClick={() => go(current + 1)}>Continuer</Button>
+            ) : (
+              <Button variant="ghost" rightIcon={SkipForward} onClick={() => go(current + 1)}>Passer cette étape</Button>
+            )
           ) : (
-            <Button rightIcon={ArrowRight} disabled={a.analysing} onClick={() => navigate('/app')}>Voir mon score</Button>
+            <Button rightIcon={ArrowRight} disabled={a.analysing} onClick={finish}>Voir mon profil</Button>
           )}
         </div>
       </div>
-
-      <Modal
-        open={bankOpen}
-        onClose={() => setBankOpen(false)}
-        title="Vérifier mon compte bancaire"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setBankOpen(false)}>Annuler</Button>
-            <Button variant="secondary" disabled={!bank || busy} onClick={verifyBank}>Envoyer la demande</Button>
-          </>
-        }
-      >
-        <p className="mb-4 text-sm text-ink-700">
-          Nous contactons votre banque avec votre autorisation. Elle nous transmet un rapport (ancienneté, régularité des revenus, incidents), jamais vos codes.
-        </p>
-        <Select label="Votre banque" options={p.banks} placeholder="Choisir…" value={bank} onChange={(e) => setBank(e.target.value)} />
-      </Modal>
     </>
   )
 }

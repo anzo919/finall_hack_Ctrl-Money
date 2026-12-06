@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarDays, Check, Clock, FileSignature, FileText, PartyPopper, Users, Wallet } from 'lucide-react'
+import { Check, Clock, FileSignature, FileText, PartyPopper, Wallet } from 'lucide-react'
 import { Alert, Badge, Button, Card, CardHeader, Checkbox, FundingSuccess, Modal, Textarea, useToast } from '../../components'
 import api, { apiError, fieldErrors } from '../../lib/api'
 import { formatDate, formatTND } from '../../lib/format'
@@ -40,32 +40,6 @@ function useAction(r, onChange) {
   return { busy, errors, run }
 }
 
-function Waiting({ r }) {
-  const navigate = useNavigate()
-  const committee = r.status === 'PRE_COMMITTEE'
-  return (
-    <Card tone="sun">
-      <CardHeader icon={committee ? Users : Clock} title={committee ? 'Votre dossier est en comité' : 'Étude de votre dossier'}
-        subtitle={committee ? 'Le comité de financement décide : accord, refus ou demande de complément.' : `Votre dossier complet est étudié par ${r.institution}.`} />
-      <ul className="space-y-2 text-sm text-ink-700">
-        {r.visit_date && (
-          <li className="flex items-center gap-2"><CalendarDays className="size-4 text-forest-700" aria-hidden />
-            Visite de votre activité prévue le <strong>{formatDate(r.visit_date)}</strong>
-          </li>
-        )}
-        {r.decision_due && (
-          <li className="flex items-center gap-2"><Clock className="size-4 text-forest-700" aria-hidden />
-            Réponse attendue avant le <strong>{formatDate(r.decision_due)}</strong>
-            {r.is_renewal && <Badge size="sm">Renouvellement</Badge>}
-          </li>
-        )}
-      </ul>
-      <p className="mt-3 text-sm text-ink-700">Un garant ou un document ajouté maintenant renforce vos prochaines demandes.</p>
-      <Button className="mt-4" variant="secondary" size="sm" onClick={() => navigate('/app')}>Retour au tableau de bord</Button>
-    </Card>
-  )
-}
-
 function Postponed({ r, onChange }) {
   const navigate = useNavigate()
   const [reply, setReply] = useState('')
@@ -75,7 +49,7 @@ function Postponed({ r, onChange }) {
       <CardHeader icon={FileText} title="Le comité demande un complément" subtitle="Votre demande reprendra dès que vous aurez répondu." />
       {r.client_message && <p className="mb-3 rounded-2xl bg-white/70 p-3 text-sm text-ink-700">{r.client_message}</p>}
       <p className="text-sm font-semibold text-ink-900">À fournir :</p>
-      <ul className="mt-1 mb-4 list-disc space-y-1 pl-5 text-sm text-ink-700">
+      <ul className="mt-1 mb-4 list-disc space-y-1 ps-5 text-sm text-ink-700">
         {r.requested_items.map((i) => <li key={i}>{i}</li>)}
       </ul>
       <Button variant="secondary" size="sm" onClick={() => navigate('/app/documents')}>Ajouter des documents</Button>
@@ -188,7 +162,7 @@ function Funded({ r, onChange }) {
   )
 }
 
-/** Right-hand card on "Mes demandes": what is happening now, and what the client has to do. */
+/** Right-hand card on "Mes demandes": what the client has to do now. Nothing while the file is under review (see `hasStageCard`). */
 export function RequestStage({ r, onChange }) {
   if (r.social && r.status === 'SUBMITTED') {
     return (
@@ -212,6 +186,7 @@ export function RequestStage({ r, onChange }) {
     case 'CLOSED':
       return <Funded r={r} onChange={onChange} />
     default:
-      return <Waiting r={r} />
+      // Under review: the tracker on the left already says where the file is.
+      return null
   }
 }

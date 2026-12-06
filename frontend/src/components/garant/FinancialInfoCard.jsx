@@ -15,7 +15,7 @@ export function FinancialInfoCard({ items, title = 'Informations Financières' }
             <div key={it.id} className="flex items-center gap-3 py-3 text-sm">
               <Icon className="size-5 shrink-0 text-forest-700" aria-hidden />
               <dt className="flex-1 text-ink-700">{it.label}</dt>
-              <dd className="text-right font-semibold text-ink-900">{it.highlight ? <Badge size="md">{it.value}</Badge> : it.value}</dd>
+              <dd className="text-end font-semibold text-ink-900">{it.highlight ? <Badge size="md">{it.value}</Badge> : it.value}</dd>
             </div>
           )
         })}

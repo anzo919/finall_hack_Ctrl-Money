@@ -30,8 +30,8 @@ export function Sidebar({ items, activeKey, onNavigate, open = false, onClose, s
       />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-gradient-to-b from-forest-800 via-forest-800 to-forest-900 text-white transition-transform duration-300 lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0',
-          open ? 'translate-x-0' : '-translate-x-full',
+          'fixed inset-y-0 start-0 z-50 flex w-72 flex-col bg-gradient-to-b from-forest-800 via-forest-800 to-forest-900 text-white transition-transform duration-300 lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0 lg:rtl:translate-x-0',
+          open ? 'translate-x-0' : '-translate-x-full rtl:translate-x-full',
         )}
         aria-label="Navigation principale"
       >
@@ -49,7 +49,7 @@ export function Sidebar({ items, activeKey, onNavigate, open = false, onClose, s
 
         <nav className="flex-1 overflow-y-auto px-3 py-6">
           <ul className="space-y-1.5">
-            {items.map(({ key, label, icon: Icon, badge }) => {
+            {items.map(({ key, label, icon: Icon, badge, agentTarget }) => {
               const active = key === activeKey
               return (
                 <li key={key}>
@@ -60,8 +60,9 @@ export function Sidebar({ items, activeKey, onNavigate, open = false, onClose, s
                       onClose?.()
                     }}
                     aria-current={active ? 'page' : undefined}
+                    data-agent-target={agentTarget}
                     className={cn(
-                      'flex w-full cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] font-medium transition',
+                      'flex w-full cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 text-start text-[15px] font-medium transition',
                       active ? 'bg-sun-400 font-semibold text-forest-900 shadow-sun' : 'text-white/85 hover:bg-white/10 hover:text-white',
                     )}
                   >

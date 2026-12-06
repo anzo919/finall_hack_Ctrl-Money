@@ -77,3 +77,34 @@ def audit(actor, action, subject=None, **data):
         subject_id=str(subject.pk) if subject is not None else '',
         data=data,
     )
+
+
+class Notification(models.Model):
+    """In-app message for one person (garant accepted, new request, credit stage…). Shown under the bell."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications')
+    kind = models.CharField(max_length=40)
+    title = models.CharField(max_length=160)
+    body = models.CharField(max_length=300, blank=True, default='')
+    link = models.CharField(max_length=120, blank=True, default='')  # frontend route to open
+    read_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['user', '-created_at'], name='common_notif_user_created_idx')]
+
+    def __str__(self):
+        return f'{self.kind} → {self.user_id}'
+
+    def public(self):
+        return {
+            'id': self.id, 'kind': self.kind, 'title': self.title, 'body': self.body, 'link': self.link,
+            'read': self.read_at is not None, 'created_at': self.created_at.isoformat(),
+        }
+
+
+def notify(user, kind, title, body='', link=''):
+    if user is None:
+        return None
+    return Notification.objects.create(user=user, kind=kind, title=title[:160], body=body[:300], link=link[:120])

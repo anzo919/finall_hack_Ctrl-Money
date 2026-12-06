@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, ChevronRight, Link2, Network } from 'lucide-react'
-import { Badge, Card, CardHeader } from '../ui'
+import { ArrowLeft, ChevronDown, ChevronRight, FilePlus2, Link2, Network } from 'lucide-react'
+import { Badge, Button, Card, CardHeader } from '../ui'
 import { cn } from '../../lib/cn'
 import { GraphNodePanel } from './GraphNodePanel'
 import { EVIDENCE, PILLAR_ICON, PILLAR_TONE, nodeFrame } from './graphStyle'
@@ -34,7 +34,7 @@ function EvidenceTag({ n, className }) {
   return (
     <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold', n.evidence === 'estimated' ? 'text-sun-700' : n.evidence === 'declared' ? 'text-ink-500' : 'text-forest-700', className)}>
       <Icon className="size-3" aria-hidden /> {ev.label}
-      {n.status === 'proposed' && <span className="ml-1 rounded-full bg-sun-100 px-1.5 text-sun-700">à confirmer</span>}
+      {n.status === 'proposed' && <span className="ms-1 rounded-full bg-sun-100 px-1.5 text-sun-700">à confirmer</span>}
     </span>
   )
 }
@@ -46,7 +46,7 @@ function NodeCard({ n, onOpen, className, style }) {
       onClick={() => onOpen({ type: 'node', data: n })}
       style={style}
       className={cn(
-        'group cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 text-left shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift',
+        'group cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 text-start shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift',
         nodeFrame(n),
         className,
       )}
@@ -135,7 +135,7 @@ function Quality({ q, audience }) {
       <div className="rounded-2xl border border-cream-200 px-3.5 py-3">
         <p className="flex items-center gap-2 text-xs text-ink-500">
           Couverture du dossier <span className="font-bold text-ink-900">{c.label}</span>
-          <span className="ml-auto flex gap-1" aria-hidden>
+          <span className="ms-auto flex gap-1" aria-hidden>
             {COVERAGE_STEPS.map((s, i) => <span key={s} className={cn('h-1.5 w-6 rounded-full', i <= step ? 'bg-forest-600' : 'bg-cream-200')} />)}
           </span>
         </p>
@@ -230,7 +230,7 @@ function GraphCanvas({ graph, width, focus, setFocus, onOpen }) {
         <button
           type="button"
           onClick={() => setFocus(null)}
-          className="absolute top-0 left-0 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-forest-700 hover:bg-leaf-50"
+          className="absolute top-0 start-0 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-forest-700 hover:bg-leaf-50"
         >
           <ArrowLeft className="size-3.5" aria-hidden /> Vue d’ensemble
         </button>
@@ -265,7 +265,7 @@ function GraphCanvas({ graph, width, focus, setFocus, onOpen }) {
             aria-expanded={p.id === focus}
             onClick={() => setFocus(p.id === focus ? null : p.id)}
             className={cn(
-              'absolute z-10 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-2xl border-2 bg-white p-3 text-left shadow-card transition-all duration-500 ease-out hover:shadow-lift',
+              'absolute z-10 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-2xl border-2 bg-white p-3 text-start shadow-card transition-all duration-500 ease-out hover:shadow-lift',
               p.nodes.length ? t.ring : 'border-dashed border-cream-300',
               p.id === focus && 'shadow-lift ring-4 ring-sun-200',
               hidden && 'pointer-events-none scale-50 opacity-0',
@@ -336,7 +336,7 @@ function GraphList({ graph, focus, setFocus, onOpen }) {
         const open = focus === p.id
         return (
           <div key={p.id} className={cn('rounded-2xl border-2 bg-white', p.nodes.length ? t.ring : 'border-dashed border-cream-300')}>
-            <button type="button" aria-expanded={open} onClick={() => setFocus(open ? null : p.id)} className="flex w-full cursor-pointer items-center gap-3 p-3 text-left">
+            <button type="button" aria-expanded={open} onClick={() => setFocus(open ? null : p.id)} className="flex w-full cursor-pointer items-center gap-3 p-3 text-start">
               <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', t.icon)}><Icon className="size-4" aria-hidden /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-bold text-ink-900">{p.label}</span>
@@ -365,11 +365,11 @@ function GraphList({ graph, focus, setFocus, onOpen }) {
               key={l.id}
               type="button"
               onClick={() => onOpen({ type: 'link', data: l })}
-              className="mb-1.5 flex w-full cursor-pointer items-center gap-2 rounded-xl bg-sun-50 px-3 py-2 text-left text-sm"
+              className="mb-1.5 flex w-full cursor-pointer items-center gap-2 rounded-xl bg-sun-50 px-3 py-2 text-start text-sm"
             >
               <Link2 className="size-4 shrink-0 text-sun-600" aria-hidden />
               <span className="font-semibold text-ink-900">{l.label}</span>
-              <ChevronRight className="ml-auto size-4 text-ink-400" aria-hidden />
+              <ChevronRight className="ms-auto size-4 text-ink-400" aria-hidden />
             </button>
           ))}
         </div>
@@ -382,6 +382,7 @@ function GraphList({ graph, focus, setFocus, onOpen }) {
  * Activity graph built from the borrower's papers and voice notes (backend: documents/graph.py).
  * Five pillars around the business; a click unfolds a pillar, a click on a detail opens its proof.
  * onDecide(factId, 'confirm' | 'reject') makes the panel actionable; leave it out for read-only views.
+ * onAddDocuments shows « Ajouter des pièces »: new pieces are cross-checked with the earlier ones and the map is rebuilt.
  */
 export function ActivityGraph({
   data,
@@ -390,6 +391,7 @@ export function ActivityGraph({
   onDecide,
   showMetrics = true,
   audience = 'borrower',
+  onAddDocuments,
 }) {
   const [ref, width] = useWidth()
   const [focus, setFocus] = useState(null)
@@ -415,6 +417,12 @@ export function ActivityGraph({
         subtitle={subtitle}
         aside={data.pending > 0 && onDecide && <Badge variant="sun">{data.pending} à confirmer</Badge>}
       />
+      {onAddDocuments && (
+        <div className="-mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-cream-50 px-3 py-2 text-xs text-ink-700">
+          <span className="min-w-0 flex-1">Une nouvelle facture, un autre jour de ventes ? Ajoutez-les : la carte se recalcule avec toutes vos pièces.</span>
+          <Button size="sm" variant="soft" leftIcon={FilePlus2} onClick={onAddDocuments}>Ajouter des pièces</Button>
+        </div>
+      )}
       {showMetrics && <Metrics m={data.metrics} />}
       <Quality q={data.quality} audience={audience} />
       <div ref={ref}>

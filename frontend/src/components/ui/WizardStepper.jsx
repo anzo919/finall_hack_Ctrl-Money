@@ -8,15 +8,17 @@ import { cn } from '../../lib/cn'
  * currentStep  — id of the step being shown
  * reachedStep  — highest id the user has reached (steps up to it are clickable)
  * onSelect     — called with step.id when a reached step is clicked
+ * doneSteps    — optional ids of finished steps. When given, steps can be skipped: every step opens,
+ *                and only the listed ones show a check (a skipped step stays unchecked).
  */
-export function WizardStepper({ steps, currentStep, reachedStep, onSelect, className }) {
+export function WizardStepper({ steps, currentStep, reachedStep, onSelect, doneSteps, className }) {
   return (
     <nav aria-label="Étapes" className={cn('overflow-x-auto rounded-[var(--radius-card)] border border-cream-200 bg-white/90 px-3 py-3 shadow-card', className)}>
       <ol className="mx-auto flex min-w-max items-center justify-center">
         {steps.map((step, i) => {
           const current = step.id === currentStep
-          const reached = step.id <= reachedStep
-          const done = reached && !current && step.id < reachedStep
+          const reached = doneSteps ? true : step.id <= reachedStep
+          const done = doneSteps ? !current && doneSteps.includes(step.id) : reached && !current && step.id < reachedStep
           const canOpen = reached && !current
           return (
             <li key={step.id} className="flex items-center">
@@ -42,7 +44,7 @@ export function WizardStepper({ steps, currentStep, reachedStep, onSelect, class
                 </span>
               </button>
               {i < steps.length - 1 && (
-                <span aria-hidden className={cn('mx-1 mb-6 h-0.5 w-6 rounded-full sm:w-12', step.id < reachedStep ? 'bg-forest-600' : 'bg-ink-200')} />
+                <span aria-hidden className={cn('mx-1 mb-6 h-0.5 w-6 rounded-full sm:w-12', (doneSteps ? doneSteps.includes(step.id) : step.id < reachedStep) ? 'bg-forest-600' : 'bg-ink-200')} />
               )}
             </li>
           )

@@ -11,11 +11,27 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source='display_name', read_only=True)
     institution = serializers.SerializerMethodField()
+    wallet = serializers.SerializerMethodField()
+    garant = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'name', 'first_name', 'last_name', 'phone', 'email', 'cin', 'region', 'activity', 'role', 'institution']
-        read_only_fields = ['id', 'phone', 'role', 'institution']
+        fields = ['id', 'name', 'first_name', 'last_name', 'phone', 'email', 'cin', 'region', 'activity', 'role', 'institution',
+                  'wallet', 'garant']
+        read_only_fields = ['id', 'phone', 'role', 'institution', 'wallet', 'garant']
+
+    def get_wallet(self, user):
+        """The Kashy wallet tied to the account. People and charities must link one before using the app."""
+        if user.role == User.ROLE_LENDER:
+            return None
+        p = getattr(user, 'profile', None)
+        linked = bool(p and p.kashy_status == 'linked')
+        return {'status': 'linked' if linked else 'none', 'wallet_id': p.kashy_wallet_id if linked else ''}
+
+    def get_garant(self, user):
+        """Status of the person's garant label: none, draft, pending, active or rejected."""
+        g = getattr(user, 'garant_profile', None)
+        return g.status if g else 'none'
 
     def get_institution(self, user):
         inst = user.institution
@@ -31,7 +47,7 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, min_length=8)
     region = serializers.ChoiceField(choices=REGIONS, required=False, allow_blank=True)
     activity = serializers.CharField(max_length=120, required=False, allow_blank=True)
-    role = serializers.ChoiceField(choices=[User.ROLE_BORROWER, User.ROLE_GARANT, User.ROLE_ORG], default=User.ROLE_BORROWER)
+    role = serializers.ChoiceField(choices=User.SIGNUP_ROLES, default=User.ROLE_BORROWER)
 
     def validate_phone(self, value):
         phone = normalize_phone(value)

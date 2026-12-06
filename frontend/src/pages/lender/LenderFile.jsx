@@ -12,7 +12,7 @@ function Row({ label, value }) {
   return (
     <div className="flex justify-between gap-3 py-2 text-sm">
       <dt className="text-ink-500">{label}</dt>
-      <dd className="text-right font-semibold text-ink-900">{value}</dd>
+      <dd className="text-end font-semibold text-ink-900">{value}</dd>
     </div>
   )
 }
@@ -76,7 +76,7 @@ export function LenderFile() {
                 <ul className="space-y-1.5 text-sm">
                   {f.documents.map((d, i) => (
                     <li key={i} className="flex flex-wrap justify-between gap-2 rounded-xl bg-cream-50 px-3 py-2">
-                      <span><Badge variant="neutral">{d.kind}</Badge> <span className="ml-1">{d.counterparty ?? d.name}</span></span>
+                      <span><Badge variant="neutral">{d.kind}</Badge> <span className="ms-1">{d.counterparty ?? d.name}</span></span>
                       <span className="font-semibold">{d.amount != null ? formatTND(d.amount) : '—'} <span className="font-normal text-ink-400">{formatDate(d.date)}</span></span>
                     </li>
                   ))}

@@ -15,6 +15,15 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
+# Some antivirus suites (Avast, AVG) set SSLKEYLOGFILE to a device of their own (\\.\aswMonFltProxy\…).
+# Python's ssl module then tries to open it for every HTTPS client and fails with "Permission denied",
+# which broke every Gemini call. A key log is never needed here: drop one Python cannot write to.
+if os.environ.get('SSLKEYLOGFILE'):
+    try:
+        open(os.environ['SSLKEYLOGFILE'], 'a').close()  # what the ssl module does for each HTTPS client
+    except OSError:
+        os.environ.pop('SSLKEYLOGFILE')
+
 
 def env_list(name, default=''):
     return [v.strip() for v in os.getenv(name, default).split(',') if v.strip()]
@@ -49,6 +58,7 @@ INSTALLED_APPS = [
     'guarantees',
     'credit',
     'solidarity',
+    'assistant',
 ]
 
 MIDDLEWARE = [

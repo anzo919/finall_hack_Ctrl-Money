@@ -7,7 +7,7 @@ export function RequestTracker({ steps, title = 'Suivi de votre demande', subtit
       <CardHeader title={title} subtitle={subtitle} />
       <div className="relative">
         <Timeline steps={steps} />
-        <DocumentsIllustration className="pointer-events-none absolute right-0 bottom-0 hidden w-24 opacity-90 sm:block" />
+        <DocumentsIllustration className="pointer-events-none absolute end-0 bottom-0 hidden w-24 opacity-90 sm:block" />
       </div>
     </Card>
   )

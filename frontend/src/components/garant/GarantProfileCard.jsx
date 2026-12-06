@@ -16,21 +16,21 @@ export function GarantProfileCard({ garant, status = 'active' }) {
   const rows = [
     { icon: Briefcase, label: 'Fonction', value: garant.role },
     { icon: Building2, label: 'Entreprise', value: garant.company },
-    { icon: Mail, label: 'Email', value: garant.email, href: `mailto:${garant.email}` },
+    { icon: Mail, label: 'E-mail', value: garant.email, href: `mailto:${garant.email}` },
     { icon: Phone, label: 'Téléphone', value: garant.phone, href: `tel:${garant.phone.replace(/\s/g, '')}` },
     { icon: MapPin, label: 'Adresse', value: garant.address },
   ]
 
   return (
     <Card className="grid gap-6 lg:grid-cols-[1fr_minmax(0,19rem)]">
-      <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:items-start sm:text-left">
+      <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:items-start sm:text-start">
         <Avatar src={garant.avatar} name={garant.name} size={152} verified={status === 'active'} className="max-sm:[--avatar:7rem]" />
         <div className="min-w-0">
           <h2 className="text-2xl font-extrabold tracking-tight text-ink-900">{garant.name}</h2>
           <Badge size="md" variant={status === 'active' ? 'success' : 'sun'} icon={CircleCheck} className="mt-2">
             {copy.badge}
           </Badge>
-          <dl className="mt-4 space-y-2 text-left text-sm">
+          <dl className="mt-4 space-y-2 text-start text-sm">
             {rows.map(({ icon: Icon, label, value, href }) => (
               <div key={label} className="flex items-start gap-3">
                 <Icon className="mt-0.5 size-4 shrink-0 text-ink-700" aria-hidden />

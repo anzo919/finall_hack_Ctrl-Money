@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { HandHeart, Scale } from 'lucide-react'
-import { Alert, Badge, Button, Card, CardHeader, Loading, Modal, SolidarityPoolCard, useToast } from '../../components'
+import { Alert, Badge, Button, Card, CardHeader, KashyWalletCard, Loading, Modal, SolidarityPoolCard, useToast } from '../../components'
 import api, { apiError } from '../../lib/api'
 import { useApi } from '../../hooks/useApi'
 import { formatTND } from '../../lib/format'
@@ -9,6 +9,7 @@ import { DonateModal } from '../shared/Solidarity'
 export function OrgPool() {
   const toast = useToast()
   const pool = useApi('/solidarity/pools/current/')
+  const wallet = useApi('/wallet/')
   const [confirm, setConfirm] = useState(false)
   const [donate, setDonate] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -37,6 +38,7 @@ export function OrgPool() {
         <h1 className="text-2xl font-extrabold tracking-tight text-forest-900 sm:text-3xl">Fonds solidaire · {p.region}</h1>
         <p className="mt-1 text-sm text-ink-700">{p.month} · solde disponible <strong>{formatTND(available)}</strong></p>
       </div>
+      {wallet.data?.status === 'linked' && <KashyWalletCard wallet={wallet.data} limit={3} className="lg:max-w-xl" />}
       <div className="grid gap-5 lg:grid-cols-2">
         <SolidarityPoolCard
           pool={p}
@@ -56,7 +58,7 @@ export function OrgPool() {
                       <span className="block truncate font-semibold">{c.project}</span>
                       <span className="block text-xs text-ink-500">{c.name} · urgence {c.urgency.toLowerCase()} · impact {c.impact.toLowerCase()} · priorité {Math.round(c.priority * 100)}</span>
                     </span>
-                    <span className="text-right">
+                    <span className="text-end">
                       <span className="block font-semibold whitespace-nowrap">{formatTND(c.amount)}</span>
                       {!fits && <Badge variant="neutral">Solde insuffisant</Badge>}
                     </span>

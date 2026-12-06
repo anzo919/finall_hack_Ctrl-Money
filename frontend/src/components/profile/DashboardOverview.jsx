@@ -35,7 +35,7 @@ export function DashboardOverview({ user, steps }) {
               </CheckItem>
             ))}
           </ul>
-          <GrowthIllustration className="pointer-events-none mt-3 ml-auto block w-24" />
+          <GrowthIllustration className="pointer-events-none mt-3 ms-auto block w-24" />
         </div>
       </div>
     </Card>

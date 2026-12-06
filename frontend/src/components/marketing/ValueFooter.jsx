@@ -21,13 +21,13 @@ export function ValueFooter() {
             </li>
           ))}
         </ul>
-        <p className="-rotate-6 text-center font-script text-3xl leading-tight text-ink-900 sm:text-4xl lg:pr-40">
+        <p className="-rotate-6 text-center font-script text-3xl leading-tight text-ink-900 sm:text-4xl lg:pe-40">
           Ensemble,
           <br />
           réalisons vos projets !
         </p>
       </div>
-      <TunisiaScene className="pointer-events-none absolute -right-8 -bottom-4 -z-0 hidden h-[140%] lg:block" />
+      <TunisiaScene className="pointer-events-none absolute -end-8 -bottom-4 -z-0 hidden h-[140%] lg:block" />
     </footer>
   )
 }

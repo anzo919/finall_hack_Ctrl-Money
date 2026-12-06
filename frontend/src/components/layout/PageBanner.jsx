@@ -25,7 +25,7 @@ export function PageBanner({ title, subtitle, onBack, backLabel = 'Retour', illu
         {subtitle && <p className="mt-2 text-sm text-ink-700 sm:text-base">{subtitle}</p>}
       </div>
       {illustration && (
-        <div className="pointer-events-none absolute -right-6 bottom-0 hidden h-full w-[45%] max-w-sm items-end justify-end opacity-95 sm:flex">
+        <div className="pointer-events-none absolute -end-6 bottom-0 hidden h-full w-[45%] max-w-sm items-end justify-end opacity-95 sm:flex">
           {illustration}
         </div>
       )}

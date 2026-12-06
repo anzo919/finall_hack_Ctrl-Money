@@ -6,7 +6,7 @@
  * soft leaf green for success states, and a cream paper background.
  */
 @theme {
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-script: 'Caveat', 'Segoe Script', cursive;
 
   /* Primary — forest green (sidebar, dark buttons, headings accents) */
@@ -85,4 +85,13 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Tunisian interface (right to left): arrows and chevrons point the other way. */
+[dir='rtl'] :is(.lucide-arrow-right, .lucide-arrow-left, .lucide-chevron-right, .lucide-chevron-left, .lucide-send-horizontal) {
+  transform: scaleX(-1);
+}
+/* Arabic letters read better a little larger and with more line height */
+[lang='ar-TN'] body {
+  line-height: 1.65;
 }

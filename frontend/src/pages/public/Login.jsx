@@ -7,11 +7,11 @@ import { apiError } from '../../lib/api'
 import { PublicHeader } from './PublicHeader'
 
 const DEMO = [
-  ['22111222', 'Sarah', 'Emprunteuse, Kairouan'],
-  ['98765432', 'Ahmed', 'Garant validé'],
+  ['22111222', 'Sarah', 'Particulière, Kairouan'],
+  ['98765432', 'Ahmed', 'Particulier · label garant'],
   ['70000001', 'Leila', 'Agent Enda Tamweel'],
   ['70000003', 'Sami', 'Back-office Enda (paiement)'],
-  ['71000001', 'Association', 'Fonds solidaire Kairouan'],
+  ['71000001', 'Association', 'Organisation caritative'],
 ]
 
 export function Login() {
@@ -65,7 +65,7 @@ export function Login() {
                     setPhone(p)
                     setPassword('demo1234')
                   }}
-                  className="w-full cursor-pointer rounded-xl bg-white/80 px-3 py-2 text-left text-sm transition hover:bg-white"
+                  className="w-full cursor-pointer rounded-xl bg-white/80 px-3 py-2 text-start text-sm transition hover:bg-white"
                 >
                   <span className="font-semibold text-ink-900">{name}</span> <span className="text-ink-500">· {role}</span>
                   <span className="block text-xs text-ink-400 tabular-nums">{p}</span>

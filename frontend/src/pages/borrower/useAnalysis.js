@@ -14,6 +14,7 @@ export function useAnalysis({ onAnalysed } = {}) {
   const [batchId, setBatchId] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+  const reloadDocs = docs.reload
 
   const latest = docs.data?.latest_batch
   const activeId = batchId ?? (latest && ['QUEUED', 'RUNNING'].includes(latest.job?.state) ? latest.id : null)
@@ -36,6 +37,7 @@ export function useAnalysis({ onAnalysed } = {}) {
       if (voice) form.append('voice', new File([voice], 'note-vocale.webm', { type: voice.type || 'audio/webm' }))
       const { data } = await api.post('/documents/batches/', form)
       setBatchId(data.id)
+      reloadDocs() // the new batch becomes `latest` at once, so no page shows "no documents" while it is analysed
       return data
     } catch (e) {
       setError(apiError(e))
@@ -43,7 +45,7 @@ export function useAnalysis({ onAnalysed } = {}) {
     } finally {
       setUploading(false)
     }
-  }, [])
+  }, [reloadDocs])
 
   const retry = useCallback(async () => {
     if (!activeId && !latest) return
@@ -62,5 +64,7 @@ export function useAnalysis({ onAnalysed } = {}) {
   )
 
   const currentJob = job ?? latest?.job ?? null
-  return { docs, facts, profile, upload, uploading, error, job: currentJob, analysing: Boolean(activeId) && !['SUCCEEDED', 'FAILED'].includes(currentJob?.state), retry, decide, latest }
+  const analysing = Boolean(activeId) && !['SUCCEEDED', 'FAILED'].includes(currentJob?.state)
+  // `started`: a batch exists, even if the documents list has not caught up with it yet.
+  return { docs, facts, profile, upload, uploading, error, job: currentJob, analysing, started: Boolean(activeId || latest), retry, decide, latest }
 }

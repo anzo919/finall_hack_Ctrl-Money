@@ -105,6 +105,39 @@ def _amount(value):
         raise serializers.ValidationError({'amount': 'Montant invalide.'})
 
 
+def create_request(user, d):
+    """Check and submit a credit request. Shared by the request form and the assistant (assistant/tools.py)."""
+    if user.credit_requests.filter(status__in=CreditRequest.ACTIVE).exists():
+        raise serializers.ValidationError({'detail': 'Vous avez déjà une demande en cours.'})
+    if not d.get('consent'):
+        raise serializers.ValidationError({'consent': 'Votre accord est nécessaire pour partager votre dossier.'})
+    purpose = str(d.get('purpose', '')).strip()
+    if len(purpose) < 10:
+        raise serializers.ValidationError({'purpose': 'Expliquez en une phrase à quoi servira le crédit.'})
+    amount = _amount(d.get('amount'))
+    months = int(d.get('duration_months') or 12)
+    social = bool(d.get('social'))
+    offer = None
+    if social:
+        if amount <= 0 or amount > 10000:
+            raise serializers.ValidationError({'amount': 'Le fonds solidaire finance jusqu’à 10 000 TND.'})
+    else:
+        offer = Offer.objects.filter(pk=d.get('offer'), active=True).select_related('institution').first()
+        if not offer:
+            raise serializers.ValidationError({'offer': 'Choisissez une offre.'})
+        if not (offer.min_amount <= amount <= offer.max_amount):
+            raise serializers.ValidationError({'amount': f'Entre {offer.min_amount:.0f} et {offer.max_amount:.0f} TND pour cette offre.'})
+        if not (offer.min_months <= months <= offer.max_months):
+            raise serializers.ValidationError({'duration_months': f'Entre {offer.min_months} et {offer.max_months} mois.'})
+        if score_for(user, offer.institution.weights)['score'] < offer.min_score:
+            raise serializers.ValidationError({'offer': 'Votre score ne permet pas encore cette offre.'})
+
+    return services.submit(
+        user, offer=offer, amount=amount, months=months, purpose=purpose[:2000], social=social,
+        urgency=max(1, min(3, int(d.get('urgency') or 2))), local_impact=max(1, min(3, int(d.get('local_impact') or 2))),
+    )
+
+
 class RecommendedOffersView(APIView):
     permission_classes = [IsBorrower]
 
@@ -126,36 +159,7 @@ class BorrowerRequestsView(APIView):
         return Response([request_public(r) for r in request.user.credit_requests.select_related('offer__institution', 'institution')])
 
     def post(self, request):
-        d = request.data
-        if request.user.credit_requests.filter(status__in=CreditRequest.ACTIVE).exists():
-            raise serializers.ValidationError({'detail': 'Vous avez déjà une demande en cours.'})
-        if not d.get('consent'):
-            raise serializers.ValidationError({'consent': 'Votre accord est nécessaire pour partager votre dossier.'})
-        purpose = str(d.get('purpose', '')).strip()
-        if len(purpose) < 10:
-            raise serializers.ValidationError({'purpose': 'Expliquez en une phrase à quoi servira le crédit.'})
-        amount = _amount(d.get('amount'))
-        months = int(d.get('duration_months') or 12)
-        social = bool(d.get('social'))
-        offer = None
-        if social:
-            if amount <= 0 or amount > 10000:
-                raise serializers.ValidationError({'amount': 'Le fonds solidaire finance jusqu’à 10 000 TND.'})
-        else:
-            offer = Offer.objects.filter(pk=d.get('offer'), active=True).select_related('institution').first()
-            if not offer:
-                raise serializers.ValidationError({'offer': 'Choisissez une offre.'})
-            if not (offer.min_amount <= amount <= offer.max_amount):
-                raise serializers.ValidationError({'amount': f'Entre {offer.min_amount:.0f} et {offer.max_amount:.0f} TND pour cette offre.'})
-            if not (offer.min_months <= months <= offer.max_months):
-                raise serializers.ValidationError({'duration_months': f'Entre {offer.min_months} et {offer.max_months} mois.'})
-            if score_for(request.user, offer.institution.weights)['score'] < offer.min_score:
-                raise serializers.ValidationError({'offer': 'Votre score ne permet pas encore cette offre.'})
-
-        r = services.submit(
-            request.user, offer=offer, amount=amount, months=months, purpose=purpose[:2000], social=social,
-            urgency=max(1, min(3, int(d.get('urgency') or 2))), local_impact=max(1, min(3, int(d.get('local_impact') or 2))),
-        )
+        r = create_request(request.user, request.data)
         return Response(request_public(r), status=201)
 
 
@@ -168,7 +172,7 @@ class BorrowerRequestDetailView(APIView):
 
 
 class BorrowerActionView(APIView):
-    """reply (to an ajournement), accept / decline the offer, sign the contract."""
+    """reply (to an ajournement), accept / decline the offer, sign the contract, withdraw the request."""
 
     permission_classes = [IsBorrower]
 
@@ -183,6 +187,8 @@ class BorrowerActionView(APIView):
                 services.accept_offer(r, request.user)
             elif action == 'decline-offer':
                 services.decline_offer(r, request.user)
+            elif action == 'withdraw':
+                services.withdraw(r, request.user, str(request.data.get('reason', '')).strip())
             elif action == 'sign':
                 if not request.data.get('read_contract'):
                     raise serializers.ValidationError({'read_contract': 'Confirmez avoir lu le contrat.'})

@@ -29,7 +29,7 @@ PASSWORD = 'demo1234'
 PEOPLE = [
     # phone, first, last, role, region, activity
     ('22111222', 'Sarah', 'Ben Salah', 'borrower', 'Kairouan', 'Artisane tisserande'),
-    ('98765432', 'Ahmed', 'Ben Ali', 'garant', 'Tunis', 'Salarié'),
+    ('98765432', 'Ahmed', 'Ben Ali', 'borrower', 'Tunis', 'Salarié'),  # a person with the garant label
     ('22333444', 'Amel', 'Trabelsi', 'borrower', 'Kairouan', 'Tisserande'),
     ('22333555', 'Nour', 'Gharbi', 'borrower', 'Kairouan', 'Tisserande'),
     ('22333666', 'Hela', 'Mansouri', 'borrower', 'Kairouan', 'Couturière'),
@@ -91,7 +91,7 @@ class Command(BaseCommand):
         if not User.objects.filter(username='admin').exists():
             User.objects.create_superuser('admin', 'admin@demo.tn', PASSWORD, phone='70000000', role='org', region='Kairouan')
 
-        # Ahmed — active garant with verified documents (concept: validation workflow)
+        # Ahmed — a person whose garant label was granted after review, with verified proofs
         ahmed = users['Ahmed']
         g, _ = GarantProfile.objects.update_or_create(user=ahmed, defaults={
             'function': 'Salarié Titulaire', 'company': 'Société Tunisienne des Télécommunications',
@@ -101,7 +101,7 @@ class Command(BaseCommand):
         if not g.documents.exists():
             for title in ('3 Fiches de Paie', 'Extraits Bancaires (6 mois)', "Attestation d'Emploi"):
                 GarantDocument.objects.create(garant=g, title=title, file=ContentFile(b'%PDF-1.4 demo', name=f'{title[:12]}.pdf'))
-        self._link_kashy(ahmed)
+        self._link_kashy(ahmed, identity=True)
 
         # Guarantee group — Amel coordinates, Nour and Hela are members, Sarah is invited
         group, _ = GuaranteeGroup.objects.get_or_create(name='Coopérative des Tisserandes de Kairouan',

@@ -2,15 +2,19 @@
 
 ## What the app does
 
-Five kinds of account share one platform:
+Only two kinds of account can sign up: **Particulier** (role `borrower`) and **Organisation caritative** (role `org`). Lender agents are created by their institution, never through sign-up.
 
-| Account | What it does here |
+| Account or label | What it does here |
 |---|---|
-| **Borrower** | Builds a trust profile: ID, Kashy wallet, bank report, AI-read documents, garant, group. Then applies for credit. |
-| **Garant** | Validated person who accepts or declines guarantee requests within a capacity. |
-| **Guarantee Group** | Borrowers who pool their scores. It is not an account: a group belongs to its coordinator and has members. |
-| **Organisation** | Donates to the regional monthly pool and runs its allocation. |
+| **Particulier** | Builds a trust profile: ID, Kashy wallet, bank report, AI-read documents, garant, group. Then applies for credit. |
+| **Label garant** | Not an account type. A person asks for it from their own account (`/garant`). It is granted after a review job (`GARANT_REVIEW`) re-checks every criterion in `guarantees/services.py`: verified identity, linked Kashy, a trust score of at least 73 (`GARANT_MIN_SCORE`), and income proven by function + income + 2 proofs or by a strong Kashy history. Then the person accepts or declines guarantee requests within a capacity. `/me` returns `garant` (none, draft, pending, active or rejected). |
+| **Guarantee Group** | People who pool their scores. It is not an account: a group belongs to its coordinator and has members. |
+| **Organisation caritative** | Donates to the regional monthly pool and runs its allocation. |
 | **Lender agent** | Works for one institution (Enda, Taysir, Advans). Instructs files, records the committee decision, validates payments (a second agent). |
+
+**Kashy comes first.** Tamweel+ runs on the Kashy wallet (https://kashy.tn): loans are paid into it, instalments and donations are taken from it, and its history feeds the score. Right after sign-up, people and charities go to `/connect/kashy` to link or create their wallet, and `RoleLayout` sends them back there while `/me` says `wallet.status` is `none`. The demo shows a simulated Kashy consent page, clearly marked as a simulation, with no password field. The real flow redirects to Kashy and back with a token. The home page shows the wallet's balance and latest movements (`GET /api/wallet/`, `KashyWalletCard`).
+
+**The profile is a set of sections, in any order.** The 4-step onboarding (identity, bank, documents, analysis) is a first pass where every step can be skipped. « Mon profil » (`/app/profile`) then has one section per source of trust, each with the score points it still brings. Documents can be added at any time: each upload re-reads every piece of the person, cross-checks them, and rebuilds the activity map. Confirmed facts stay confirmed while their value is unchanged.
 
 ## Stack
 
@@ -34,6 +38,7 @@ Five kinds of account share one platform:
 | `credit` | `Institution` (with its own score weights), `Offer`, `CreditRequest`, `Installment` |
 | `solidarity` | `Pool` (one per region and month), `Donation`, `PoolAllocation` |
 | `integrations` | `kashy_client.py`, `bank_client.py`, both mocks behind a stable interface |
+| `assistant` | `AgentThread`, `AgentMessage`, `AgentAction`; the closed tool list (`tools.py`), the reading (`brain.py`), the `ASSISTANT_TURN` job |
 
 Users log in with their phone number. Django's `username` holds the phone, so the token endpoint takes `{username: phone, password}`.
 
@@ -94,6 +99,36 @@ The LLM never sets the score.
 
 With `JOBS_ASYNC=False` (used in tests), jobs run inline.
 
+## The assistant
+
+A borrower opens « Assistant » (bottom right of every page) and writes what they want: « je veux un crédit de 4 000 TND chez Enda sur 18 mois ». The pattern comes from the Optiflows liability chat.
+
+- **The model reads, code decides.** `brain.py` asks Gemini for one JSON object: a tool from a closed list and the values it read. The person's text is wrapped in `<message_personne>` and treated as data. When Gemini fails (quota, network), keywords read the message instead (`read_offline`): amounts, « 2 ans », phone numbers, institutions, banks.
+- **Every value is checked by code** (`tools.merge`): choices against live options, amounts and durations against the chosen offer's bounds, phones as 8 digits. Only offers the person's score opens are offered. When the person names a lender their score doesn't open yet, the answer says so with the threshold.
+- **It asks one question at a time, in the conversation,** and fills the form itself; the card shows the form filling up. Choices come as answer buttons. Nothing is invented; values the app already knows (the project description) are filled in.
+- **The action in progress comes first.** A plain answer fills the question just asked, even when it talks about something else (« c'est pour mon projet » answers « à quoi servira le crédit ? »). Another request does not replace it: the assistant asks to finish or « annuler ». A question mid-way (score, « et ma demande ? ») is answered, then the question is asked again.
+- **Nothing changes before « Confirmer ».** The card shows a recap and the consent text. Confirming runs the same functions as the pages (`credit.views.create_request`, `guarantees.views.request_guarantee`, `profiles.views.start_bank_verification`), so the same rules apply, and records `audit('assistant.action')`.
+- **Tools:**
+  - actions: credit request (an offer or the solidarity fund), ask a garant, verify the bank, describe the project
+  - answers from code (the model never states a figure): score tips, open offers, request status, Kashy balance
+  - a link to the right page for what the assistant doesn't do itself: CIN photos, documents, group, garant label, donations
+- No money moves through the assistant (no donation, no repayment).
+
+### Voice and languages
+
+- **Understanding.** People can write or speak French, English or Tunisian, in Arabic script or in 3arbizi (« n7eb kridi b 4000 dinar 3la 18 chhar »). Before any keyword rule, `assistant/lang.py` `normalize()` rewrites Arabic-script words, Arabic digits and number words, English and 3arbizi into the French keywords the rules expect. `fold()` drops non-ASCII, so the mapping has to happen first. Order matters: « صندوق التضامن » is matched before « ضامن ». Free-text answers (the purpose of a credit) are kept exactly as said.
+- **Replies.** The message carries `lang` (`fr`, `tn`, `en`), stored in the message `payload` and passed to `brain.read`. The backend always answers in French. In Tunisian mode the frontend translates the reply with the same dictionary as the rest of the site, both on screen and for the voice. English input gets French replies.
+- **Voice** (`pages/assistant/useVoice.js`). Dictation uses the browser's Web Speech API (`fr-FR`, `en-US`, `ar-TN`; chips under the input pick the language). Replies are read aloud with `speechSynthesis`: an `ar-TN` voice, else any Arabic voice, for Arabic text, and a French voice otherwise. The header button mutes the voice. In a spoken conversation the microphone opens again after each reply, until the person says nothing, presses stop, or the card waits for a click. Chrome and Edge support dictation; elsewhere the mic button is hidden.
+
+### The robot (agent overlay)
+
+A glossy 2.5D SVG robot (`components/agent/RobotAvatar.jsx`, states `idle`, `thinking`, `moving`, `clicking`, `typing`, `success`) rests bottom right on every borrower page. Its menu opens the conversation or runs a flow: guided tour, solidarity request, ask a garant, bank check.
+
+- **Steps.** `context/AgentContext.jsx` runs a list of `AgentStep`s: `navigate`, `scroll`, `click`, `type`, `highlight`, `wait`. Use `useAgent()` (`context/useAgent.js`) for `runSteps(steps)`, `stopAgent()`, `isRunning` and `state`. `components/agent/AgentOverlay.jsx` draws the robot flying beside each target, the glowing ring, the click ripple and the « Arrêter » pill. Escape stops it, before a dialog underneath can close.
+- **Targets.** Each step names a `data-agent-target` placed on the pages. Typing goes through the native value setter and an `input` event, so React's controlled fields update. Selects get `change` and the nearest option.
+- **Safe by default.** Send buttons carry `data-agent-final`. The robot never clicks them: it rings them in yellow and waits for the person's click. It also never ticks a consent box. If the form the robot works in leaves the page (the person closes the dialog or sends another way), the robot stops quietly instead of waiting on an empty spot.
+- **From the conversation.** A ready action has `steps` (`assistant/tools.py` `agent_steps`). The card's « Le faire avec moi dans la page » runs them. When the person sends from the page, the conversation closes the action (`done_elsewhere`). This is the hook for a server-driven agent: return `AgentStep`s and call `runSteps()`.
+
 ## Credit flow
 
 The stages follow the financing procedure of a Tunisian IMF:
@@ -103,6 +138,7 @@ SUBMITTED ─(agent opens file)→ INSTRUCTION ─→ PRE_COMMITTEE ─┬─ ac
                                    ▲                         ├─ ajournement → POSTPONED ─(client replies)─┘ back to INSTRUCTION
                                    └─────────────────────────┘└─ refus ──────→ REJECTED
                                                     OFFER ─(client declines)→ WITHDRAWN
+  any stage up to OFFER ─(client withdraws)→ WITHDRAWN
 ```
 
 | Stage | Who acts | What happens |
@@ -116,6 +152,7 @@ SUBMITTED ─(agent opens file)→ INSTRUCTION ─→ PRE_COMMITTEE ─┬─ ac
 | PAYMENT | second agent | Four-eyes: the agent who recorded the decision can't validate. Due within 24 h. Validation calls `disburse`. |
 | DISBURSED | — | `disburse` credits Kashy (mocked) with the approved amount and creates the schedule. `repay` debits Kashy, marks the next installment paid and recomputes the score. The last payment moves the request to CLOSED. |
 
+- **Withdrawal.** Until the contract is signed (SUBMITTED to OFFER, POSTPONED included) the client can take the request back with an optional reason (`services.withdraw`). It moves to WITHDRAWN, the reason goes to the journal, the action is audited, and the client can apply again at once. From CONTRACT on, it can't be withdrawn.
 - A guarantee or group added later strengthens the next request, not this one. A client reply after an ajournement refreshes `file_snapshot`.
 - **Client view vs internal view.** `request_public` gives the client the status, a 7-step `timeline` (done / current / attention / failed / upcoming), the visit date, `client_message`, `requested_items`, the approved terms, the signers and the public events. `request_lender` adds the file, the notes, the opinion, the minutes, who decided and validated, the SLA and the full journal, internal events included.
 - **Journal.** `CreditEvent` records every step with its actor and a `public` flag. The client sees only public events, without agent names.
@@ -140,14 +177,15 @@ All routes are under `/api/`. Every route except register, login and health need
 | Area | Routes |
 |---|---|
 | Auth | `auth/register/`, `auth/token/`, `auth/token/refresh/`, `me/`, `users/lookup/?phone=` |
-| Profile | `profile/`; `profile/identity/` (`id_photo` + `id_photo_2`, the two faces of the CIN in any order); `profile/kashy/connect/`; `profile/bank/verify/` (POST to start, GET for status); `profile/facts/`; `profile/facts/<id>/<confirm\|reject>/`; `profile/facts/all/<confirm\|reject>/` |
+| Profile | `profile/`; `profile/identity/` (`id_photo` + `id_photo_2`, the two faces of the CIN in any order); `profile/kashy/connect/` (`{create}`; people and charities); `wallet/` (Kashy balance and movements); `profile/bank/verify/` (POST to start, GET for status); `profile/facts/`; `profile/facts/<id>/<confirm\|reject>/`; `profile/facts/all/<confirm\|reject>/` |
 | Documents | `documents/`, `documents/batches/`, `documents/batches/<id>/`, `…/status/`, `…/retry/` |
 | Score | `score/` (with `history` and `previous`) |
-| Garant | `garant/profile/`, `garant/documents/`, `garant/submit/`, `garant/requests/`, `garant/requests/<id>/<accept\|decline>/` |
+| Garant | `garant/profile/` (with `criteria` and `ready`), `garant/documents/`, `garant/submit/` (POST files the label request, GET is its review status), `garant/requests/`, `garant/requests/<id>/<accept\|decline>/` |
 | Guarantees | `guarantees/requests/`, `guarantees/requests/<id>/cancel/` |
 | Groups | `groups/mine/`, `groups/<id>/invite/`, `groups/<id>/join/` |
-| Credit | `offers/recommended/`, `credit/requests/`, `credit/requests/<id>/`, `credit/requests/<id>/repay/`, `credit/requests/<id>/<reply\|accept-offer\|decline-offer\|sign>/`, `credit/contracts/` (garant), `credit/contracts/<id>/sign/` |
+| Credit | `offers/recommended/`, `credit/requests/`, `credit/requests/<id>/`, `credit/requests/<id>/repay/`, `credit/requests/<id>/<reply\|accept-offer\|decline-offer\|sign\|withdraw>/`, `credit/contracts/` (garant), `credit/contracts/<id>/sign/` |
 | Lender | `lender/requests/`, `lender/requests/<id>/` (opening it starts the instruction), `lender/requests/<id>/<instruction\|opinion\|committee\|validate-payment>/` |
+| Assistant | `assistant/thread/` (messages, open action, suggestions), `assistant/messages/` (POST `{text, client_msg_id}`, 202 + job), `assistant/messages/<id>/status/`, `assistant/actions/<id>/<answer\|confirm\|cancel>/`, `assistant/reset/` (borrowers only) |
 | Solidarity | `solidarity/pools/current/?region=`, `solidarity/pools/<id>/donate/`, `solidarity/pools/<id>/allocate/` (org only) |
 
 Throttles follow the Optiflows set: `login`, `token_refresh`, `burst_*`, `read_user`, and `heavy` for uploads.
@@ -161,14 +199,20 @@ Throttles follow the Optiflows set: `login`, `token_refresh`, `burst_*`, `read_u
   - `format.js` (TND, dates, phones)
   - `constants.js`
   - `credit.js`: active statuses, status badges, `currentRequest`
+- **`lib/i18n/`:** the interface language. French is the source; « تونسي » is Tunisian dialect in Arabic script, right to left.
+  - `index.js`: `lang` (localStorage `tamweel.lang`), `setLang` (saves, then reloads the page), `translate(text)` and `applyDocumentLanguage()` (`<html lang="ar-TN" dir="rtl">`).
+  - `tn.js`: `TN`, keyed by the exact French text (pages, server statuses, steps, score, errors, assistant phrases), and `TN_PATTERNS`, regexes for texts with numbers, dates or names. A text not found whole is translated sentence by sentence.
+  - `domTranslator.js`: in Tunisian mode, a MutationObserver translates every text node and the `placeholder`, `aria-label`, `title` and `alt` attributes as React renders them, including texts from the server. Components keep writing French. User content (chat bubbles, names) carries `translate="no"`; field values are never touched.
+  - Add a key to `TN` when you add a French text. Layout uses logical Tailwind utilities (`ms-`, `pe-`, `start-`, `text-start`, `rtl:`) so it mirrors on its own. `ui/LanguageSwitch.jsx` is the FR / تونسي switch in the top bar and the public header.
 - **`context/AuthContext.jsx`:** user bootstrap, `login`, `register`, `logout`, and `homeFor(role)`.
 - **`hooks/`:** `useApi` (GET + reload) and `useJobPoll`.
 - **`pages/`:**
   - `public/`: landing, login with demo accounts, register
-  - `borrower/`: dashboard, 4-step onboarding wizard, documents, garants, group, requests. `RequestStage.jsx` is the card for the current stage: postponed reply, offer, contract, payment, repayments.
+  - `borrower/`: dashboard (with the Kashy wallet), `Profile.jsx` (« Mon profil » sections), the 4-step onboarding wizard with skippable steps, documents, garants, group, requests. `RequestStage.jsx` is the card for the current stage: postponed reply, offer, contract, payment, repayments.
   - `lender/`: queue grouped by stage with SLA badges; `LenderWorkflow.jsx` holds the instruction, opinion, committee and payment forms, the internal record and the journal
   - `garant/` (including `ContractsToSign.jsx`), `org/`, `shared/Solidarity.jsx`
   - `RoleLayout.jsx`: navigation for each role and the route guards
+  - `assistant/`: `Assistant.jsx` (launcher + panel on every borrower page), `useAssistant.js` (thread, job polling, card actions) and `useVoice.js` (dictation and spoken replies). The views are `components/assistant/` (`AssistantPanel`, `ActionCard`, `AssistantLauncher`).
 
 ## Moving beyond the demo
 

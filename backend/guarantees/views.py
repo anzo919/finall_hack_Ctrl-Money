@@ -8,14 +8,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User, normalize_phone
-from common.models import AuditEvent, audit
+from common.jobs import create_job, enqueue
+from common.models import AuditEvent, Job, audit, notify
 from common.permissions import IsBorrower
-from profiles.models import get_profile
+from common.views import job_status_response
 from scoring.services import latest_score, recompute
 
 from .models import GarantDocument, GarantProfile, GroupMembership, GuaranteeGroup, GuaranteeRequest
-
-WALLET_ROUTE_MIN_VOLUME = 3000  # TND / month on Kashy — concept doc: "in some cases a strong wallet history is enough"
+from .services import GARANT_MIN_SCORE, garant_criteria
 
 
 def _decimal(value, field):
@@ -32,17 +32,19 @@ def _decimal(value, field):
 
 def garant_public(g: GarantProfile):
     u = g.user
+    criteria = garant_criteria(u, g)
     history = [
         {'title': e.action, 'subtitle': timezone.localtime(e.created_at).strftime('%d/%m/%Y • %H:%M'), 'status': 'done'}
         for e in AuditEvent.objects.filter(subject_type='GarantProfile', subject_id=str(g.pk)).order_by('created_at')
     ]
-    titles = {'garant.created': 'Profil créé', 'garant.document_added': 'Document ajouté', 'garant.submitted': 'Documents soumis',
-              'garant.validated': 'Validation du profil'}
+    titles = {'garant.created': 'Demande commencée', 'garant.document_added': 'Justificatif ajouté', 'garant.submitted': 'Demande envoyée',
+              'garant.validated': 'Label garant accordé', 'garant.rejected': 'Demande à compléter'}
     for h in history:
         h['title'] = titles.get(h['title'], h['title'])
     return {
         'name': u.display_name, 'phone': u.phone, 'email': u.email, 'address': g.address or u.region,
         'role': g.function, 'company': g.company, 'status': g.status, 'validation_route': g.validation_route,
+        'review_note': g.review_note, 'criteria': criteria, 'ready': all(c['done'] for c in criteria), 'min_score': GARANT_MIN_SCORE,
         'monthly_income': float(g.monthly_income), 'commitments': g.commitments,
         'capacity': float(g.capacity), 'committed': float(g.committed), 'stability': g.stability,
         'documents': [
@@ -67,12 +69,18 @@ class GarantProfileView(APIView):
 
     def get(self, request):
         g = _my_garant(request.user)
-        return Response(garant_public(g) if g else {'status': 'none'})
+        if g:
+            return Response(garant_public(g))
+        criteria = garant_criteria(request.user, None)
+        return Response({'status': 'none', 'documents': [], 'criteria': criteria, 'ready': all(c['done'] for c in criteria),
+                         'min_score': GARANT_MIN_SCORE})
 
     def patch(self, request):
         g = _my_garant(request.user, create=True)
-        if g.status == 'active':
-            raise serializers.ValidationError({'detail': 'Profil déjà validé.'})
+        if g.status in ('active', 'pending'):
+            raise serializers.ValidationError({'detail': 'Demande déjà envoyée.' if g.status == 'pending' else 'Label déjà accordé.'})
+        if g.status == 'rejected':
+            g.status = 'draft'  # editing a refused request starts a new one
         for f in ('function', 'company', 'address', 'commitments'):
             if f in request.data:
                 setattr(g, f, str(request.data[f])[:160])
@@ -98,28 +106,30 @@ class GarantDocumentView(APIView):
 
 class GarantSubmitView(APIView):
     """
-    Validation workflow. Two routes, as in the concept doc:
-    - documents: function + income + at least 2 supporting documents
-    - wallet: a strong Kashy history (monthly volume above the threshold)
-    The hackathon build validates automatically; an admin review queue goes here later.
+    The request for the garant label. Every criterion must hold (guarantees.services.garant_criteria);
+    the request then waits for a review job that re-checks them and grants or refuses the label.
+    GET is the light status endpoint the page polls while the request is under review.
     """
 
+    def get(self, request):
+        g = _my_garant(request.user)
+        job = Job.objects.filter(kind='GARANT_REVIEW', subject_type='GarantProfile', subject_id=str(g.pk)).first() if g else None
+        return job_status_response(job)
+
     def post(self, request):
-        g = _my_garant(request.user, create=True)
-        profile = get_profile(request.user)
-        wallet_ok = profile.kashy_status == 'linked' and profile.kashy_summary.get('monthly_volume', 0) >= WALLET_ROUTE_MIN_VOLUME
-        docs_ok = g.function and g.monthly_income > 0 and g.documents.count() >= 2
-        if not (docs_ok or wallet_ok):
-            raise serializers.ValidationError(
-                {'detail': 'Ajoutez votre fonction, votre revenu et au moins 2 justificatifs (fiches de paie, extraits bancaires…).'}
-            )
-        g.status = 'active'
-        g.validation_route = 'documents' if docs_ok else 'wallet'
-        g.submitted_at = g.validated_at = timezone.now()
-        g.save()
-        audit(request.user, 'garant.submitted', g)
-        audit(request.user, 'garant.validated', g, route=g.validation_route)
-        return Response(garant_public(g))
+        with transaction.atomic():
+            g = _my_garant(request.user, create=True)
+            if g.status in ('active', 'pending'):
+                raise serializers.ValidationError({'detail': 'Demande déjà envoyée.' if g.status == 'pending' else 'Label déjà accordé.'})
+            missing = [c['label'] for c in garant_criteria(request.user, g) if not c['done']]
+            if missing:
+                raise serializers.ValidationError({'detail': 'Il manque encore : ' + ', '.join(missing).lower() + '.'})
+            g.status, g.review_note, g.submitted_at = 'pending', '', timezone.now()
+            g.save(update_fields=['status', 'review_note', 'submitted_at'])
+            audit(request.user, 'garant.submitted', g)
+            job = create_job(request.user, 'GARANT_REVIEW', g, {'delay': 2})
+            enqueue(job)
+        return Response(garant_public(g) | {'job': job.public()}, status=202)
 
 
 def request_public(r: GuaranteeRequest, viewer):
@@ -159,10 +169,39 @@ class DecideRequestView(APIView):
             r.save(update_fields=['status', 'decided_at'])
         audit(request.user, f'guarantee.{r.status}', r, borrower=r.borrower_id)
         recompute(r.borrower)
+        name = request.user.display_name
+        if r.status == 'accepted':
+            notify(r.borrower, 'guarantee.accepted', f'{name} a accepté de se porter garant',
+                   f'Garantie de {r.amount:.0f} TND · votre score a été mis à jour.', '/app/garants')
+        else:
+            notify(r.borrower, 'guarantee.declined', f'{name} a décliné votre demande de garantie',
+                   f'Garantie de {r.amount:.0f} TND. Vous pouvez solliciter un autre garant.', '/app/garants')
         return Response(request_public(r, request.user))
 
 
 # ---------- Borrower side ----------
+
+def request_guarantee(user, d):
+    """Ask a person with the garant label to vouch for `user`. Shared by the page and the assistant."""
+    phone = normalize_phone(d.get('garant_phone', ''))
+    garant = User.objects.filter(phone=phone).exclude(pk=user.pk).first()
+    g = getattr(garant, 'garant_profile', None) if garant else None
+    if not g or g.status != 'active':
+        raise serializers.ValidationError({'garant_phone': 'Aucun garant validé avec ce numéro.'})
+    amount = _decimal(d.get('amount'), 'amount')
+    if GuaranteeRequest.objects.filter(borrower=user, garant=garant, status='pending').exists():
+        raise serializers.ValidationError({'garant_phone': 'Une demande est déjà en attente chez ce garant.'})
+    r = GuaranteeRequest.objects.create(
+        borrower=user, garant=garant, amount=amount,
+        duration_months=int(d.get('duration_months') or 24),
+        institution_name=str(d.get('institution_name', ''))[:120],
+        message=str(d.get('message', ''))[:1000],
+    )
+    audit(user, 'guarantee.requested', r, garant=garant.id)
+    notify(garant, 'guarantee.requested', f'{user.display_name} vous demande de vous porter garant',
+           f'Garantie de {amount:.0f} TND sur {r.duration_months} mois.', '/garant')
+    return r
+
 
 class OutgoingRequestsView(APIView):
     permission_classes = [IsBorrower]
@@ -172,21 +211,7 @@ class OutgoingRequestsView(APIView):
         return Response([request_public(r, request.user) for r in qs])
 
     def post(self, request):
-        phone = normalize_phone(request.data.get('garant_phone', ''))
-        garant = User.objects.filter(phone=phone).exclude(pk=request.user.pk).first()
-        g = getattr(garant, 'garant_profile', None) if garant else None
-        if not g or g.status != 'active':
-            raise serializers.ValidationError({'garant_phone': 'Aucun garant validé avec ce numéro.'})
-        amount = _decimal(request.data.get('amount'), 'amount')
-        if GuaranteeRequest.objects.filter(borrower=request.user, garant=garant, status='pending').exists():
-            raise serializers.ValidationError({'garant_phone': 'Une demande est déjà en attente chez ce garant.'})
-        r = GuaranteeRequest.objects.create(
-            borrower=request.user, garant=garant, amount=amount,
-            duration_months=int(request.data.get('duration_months') or 24),
-            institution_name=str(request.data.get('institution_name', ''))[:120],
-            message=str(request.data.get('message', ''))[:1000],
-        )
-        audit(request.user, 'guarantee.requested', r, garant=garant.id)
+        r = request_guarantee(request.user, request.data)
         return Response(request_public(r, request.user), status=201)
 
 
@@ -194,7 +219,11 @@ class CancelRequestView(APIView):
     permission_classes = [IsBorrower]
 
     def post(self, request, pk):
+        r = GuaranteeRequest.objects.filter(pk=pk, borrower=request.user, status='pending').first()
         updated = GuaranteeRequest.objects.filter(pk=pk, borrower=request.user, status='pending').update(status='cancelled')
+        if updated and r:
+            notify(r.garant, 'guarantee.cancelled', f'{request.user.display_name} a annulé sa demande de garantie',
+                   f'Garantie de {r.amount:.0f} TND.', '/garant')
         return Response({'cancelled': bool(updated)})
 
 
@@ -248,6 +277,8 @@ class GroupInviteView(APIView):
             raise serializers.ValidationError({'phone': 'Cette personne fait déjà partie d’un groupe.'})
         GroupMembership.objects.get_or_create(group_id=pk, user=invitee, defaults={'invited_by': request.user})
         audit(request.user, 'group.invited', mine.group, invitee=invitee.id)
+        notify(invitee, 'group.invited', f'{request.user.display_name} vous invite dans « {mine.group.name} »',
+               'Rejoignez le groupe de garantie pour renforcer votre score.', '/app/group')
         return Response(group_public(mine.group))
 
 

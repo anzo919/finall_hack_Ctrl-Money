@@ -5,7 +5,6 @@ import { useAuth } from '../../context/AuthContext'
 import { apiError, fieldErrors } from '../../lib/api'
 import { PublicHeader } from './PublicHeader'
 
-const NEXT = { borrower: '/app/onboarding', garant: '/garant', org: '/org' }
 
 export function Register() {
   const { register } = useAuth()
@@ -15,8 +14,8 @@ export function Register() {
   const submit = async (values) => {
     setState({ loading: true, errors: {}, error: '' })
     try {
-      const user = await register(values)
-      navigate(NEXT[user.role] ?? '/app', { replace: true })
+      await register(values)
+      navigate('/connect/kashy', { replace: true }) // every account starts by creating or linking its Kashy wallet
     } catch (err) {
       const errors = fieldErrors(err)
       setState({ loading: false, errors, error: errors.detail || (!Object.keys(errors).length ? apiError(err) : 'Vérifiez les champs en rouge.') })
