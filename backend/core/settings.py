@@ -13,7 +13,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / '.env')
+# The project's .env wins over variables already set on the machine (an old key there would
+# otherwise hide the one written here)
+load_dotenv(BASE_DIR / '.env', override=True)
 
 # Some antivirus suites (Avast, AVG) set SSLKEYLOGFILE to a device of their own (\\.\aswMonFltProxy\…).
 # Python's ssl module then tries to open it for every HTTPS client and fails with "Permission denied",
@@ -37,6 +39,13 @@ GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
 GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')
 FALLBACK_MODEL = os.getenv('FALLBACK_MODEL', '')
 AI_TIMEOUT_SECONDS = int(os.getenv('AI_TIMEOUT_SECONDS', '60'))
+# Spoken messages: light models, tried in order. Each has its own daily free quota, separate from
+# the document analysis models, so voice keeps working when GEMINI_MODEL's quota is used up.
+TRANSCRIBE_MODELS = [m.strip() for m in os.getenv(
+    'TRANSCRIBE_MODELS', 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-2.5-flash').split(',') if m.strip()]
+# The assistant's voice in Tunisian (Gemini speech models, API v1beta), tried in order
+SPEECH_MODELS = [m.strip() for m in os.getenv(
+    'SPEECH_MODELS', 'gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts,gemini-3.8-flash-tts').split(',') if m.strip()]
 
 # Jobs run in daemon threads. Tests set this to False to run them inline.
 JOBS_ASYNC = os.getenv('JOBS_ASYNC', 'True').lower() == 'true'
@@ -95,8 +104,10 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
-        # Jobs write from threads; give SQLite time to release its lock.
-        'OPTIONS': {'timeout': 20},
+        # Jobs write from threads; give SQLite time to release its lock. IMMEDIATE takes the write lock
+        # when a transaction starts, so a transaction that reads then writes waits its turn instead of
+        # failing at once with « database is locked ».
+        'OPTIONS': {'timeout': 20, 'transaction_mode': 'IMMEDIATE'},
     }
 }
 

@@ -16,7 +16,7 @@ from profiles.models import get_profile
 from scoring.services import latest_score
 
 from . import brain, tools
-from .lang import normalize
+from .lang import detect_language, normalize
 from .models import AgentAction, AgentMessage, AgentThread
 
 OPEN = ('collecting', 'ready')
@@ -44,7 +44,23 @@ def open_action(thread):
     return thread.actions.filter(status__in=OPEN).first()
 
 
+def conversation_lang(thread, chip: str = '') -> str:
+    """The language of the conversation: the person's last message, unless they changed the panel's language since."""
+    last = next((m for m in thread.messages.filter(role='user').exclude(status='failed').order_by('-created_at')[:20]
+                 if m.payload.get('lang')), None)
+    if last and (not chip or last.payload.get('chip', chip) == chip):
+        return last.payload['lang']
+    return chip or 'fr'
+
+
+def message_lang(thread, text: str, chip: str) -> str:
+    """The language to answer a message in: the one it is written in; when it gives no sign, the conversation's."""
+    return detect_language(text, fallback=conversation_lang(thread, chip))
+
+
 def say(thread, text, **payload) -> AgentMessage:
+    """An assistant message. Its `lang` (the person's language) tells the panel how to show and read it."""
+    payload.setdefault('lang', conversation_lang(thread))
     return AgentMessage.objects.create(thread=thread, role='assistant', text=text, payload=payload)
 
 
@@ -52,7 +68,8 @@ def say(thread, text, **payload) -> AgentMessage:
 
 def message_public(m: AgentMessage) -> dict:
     return {'id': str(m.id), 'role': m.role, 'text': m.text, 'status': m.status, 'link': m.payload.get('link'),
-            'field': m.payload.get('field', ''), 'choices': m.payload.get('choices', []), 'created_at': m.created_at.isoformat()}
+            'field': m.payload.get('field', ''), 'choices': m.payload.get('choices', []), 'lang': m.payload.get('lang', 'fr'),
+            'created_at': m.created_at.isoformat()}
 
 
 def action_public(action: AgentAction, user) -> dict:
@@ -222,7 +239,7 @@ def run_turn(message: AgentMessage):
     lang = (message.payload or {}).get('lang', 'fr')
     reading = brain.read(user, get_profile(user), latest_score(user), open_action(thread), history, message.text, lang)
     with transaction.atomic():
-        _say_reply(thread, apply_reading(thread, user, reading, message.text), engine=reading['engine'])
+        _say_reply(thread, apply_reading(thread, user, reading, message.text), engine=reading['engine'], lang=lang)
         message.status = 'completed'
         message.save(update_fields=['status'])
 
@@ -236,9 +253,11 @@ def _owned_open(user, action_id) -> AgentAction:
     return action
 
 
-def fill(user, action_id, values: dict):
-    """A button or the card's form: the answer shows in the conversation, then the next question. No AI."""
+def fill(user, action_id, values: dict, chip: str = ''):
+    """A button or the card's form: the answer shows in the conversation, then the next question. No AI.
+    A tapped answer (a lender's name, a number) says nothing of the language: the conversation's is kept."""
     action = _owned_open(user, action_id)
+    lang = conversation_lang(action.thread, chip)
     values = values if isinstance(values, dict) else {}
     fields = {f['name']: f for f in tools.fields_for(action.tool, user, action.params)}
     said = [tools.shown(fields[k], v) if fields[k]['type'] == 'choice' else str(v)
@@ -246,7 +265,8 @@ def fill(user, action_id, values: dict):
     if not said:
         raise serializers.ValidationError({'detail': 'Indiquez une réponse.'})
     with transaction.atomic():
-        AgentMessage.objects.create(thread=action.thread, role='user', text=' · '.join(said)[:1000])
+        AgentMessage.objects.create(thread=action.thread, role='user', text=' · '.join(said)[:1000],
+                                    payload={'lang': lang, 'chip': chip or lang})
         _set_values(action, user, values)
         _say_reply(action.thread, _keep_going(action, user))
     return action

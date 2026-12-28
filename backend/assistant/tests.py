@@ -7,16 +7,18 @@ import uuid
 from unittest import mock
 
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from common.models import AuditEvent
+from common.models import AuditEvent, Job
 from credit.models import CreditRequest, Institution, Offer
 from profiles.models import get_profile
 
 from . import brain
-from .views import MessagesView
+from .handlers import NO_TRANSCRIPTION, NOT_HEARD
+from .views import MessagesView, VoiceMessageView
 from .models import AgentAction
 
 NO_THROTTLE = {**settings.REST_FRAMEWORK, 'DEFAULT_THROTTLE_CLASSES': []}
@@ -195,6 +197,26 @@ class LanguagesTests(TestCase):
     def values(self, t):
         return {f['name']: f['value'] for f in t['action']['fields']}
 
+    def test_replies_follow_the_language_of_each_message(self):
+        t = self.send('Hello', lang='fr')  # written in English with the panel on FR
+        self.assertEqual([m['lang'] for m in t['messages'][-2:]], ['en', 'en'])
+        t = self.send('I want a loan of 3000 dinars over 12 months from the solidarity fund', lang='fr')
+        self.assertEqual(t['messages'][-1]['lang'], 'en')
+        t = self.send('3000', lang='fr')  # no sign of a language: the conversation's
+        self.assertEqual(t['messages'][-1]['lang'], 'en')
+        t = self.send('aslema', lang='fr')
+        self.assertEqual(t['messages'][-1]['lang'], 'tn')
+        t = self.send('je veux annuler', lang='tn')
+        self.assertEqual(t['messages'][-1]['lang'], 'fr')
+
+    def test_a_tapped_answer_keeps_the_conversation_language(self):
+        t = self.send('نحب نعمل طلب كريدي ب 3000 دينار', lang='tn')
+        self.assertEqual(t['messages'][-1]['lang'], 'tn')
+        # « Fonds solidaire · Kairouan » reads as French, but the person only tapped it
+        res = self.c.post(f'/api/assistant/actions/{t["action"]["id"]}/answer/', {'values': {'source': 'pool'}, 'lang': 'tn'}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual([m['lang'] for m in res.data['messages'][-2:]], ['tn', 'tn'])
+
     def test_tunisian_in_arabic_script(self):
         t = self.send('نحب كريدي ب 3000 دينار على 12 شهر من صندوق التضامن', lang='tn')
         self.assertEqual(t['action']['tool'], 'credit_request')
@@ -224,3 +246,90 @@ class LanguagesTests(TestCase):
         t = self.send('win wsel talbi?')
         self.assertIn('pas encore fait de demande', t['messages'][-1]['text'])
         self.assertEqual(AgentAction.objects.count(), 0)
+
+
+@override_settings(JOBS_ASYNC=False, GEMINI_API_KEY='', REST_FRAMEWORK=NO_THROTTLE)
+@mock.patch.object(VoiceMessageView, 'throttle_classes', [])
+class VoiceMessageTests(TestCase):
+    """A recording sent by a browser that can't transcribe: Gemini writes it down, then it is read as text."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('v', password='motdepasse1', phone='55111002', role='borrower',
+                                             first_name='Sana', region='Kairouan', activity='Couturière')
+        self.c = APIClient()
+        self.c.force_authenticate(self.user)
+
+    def post(self, data=b'\x1aE\xdf\xa3' + b'0' * 4000, content_type='audio/webm;codecs=opus'):
+        audio = SimpleUploadedFile('voice.webm', data, content_type=content_type)
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.c.post('/api/assistant/voice/', {'audio': audio, 'lang': 'tn'}, format='multipart')
+        return res, self.c.get('/api/assistant/thread/').data
+
+    def test_transcribed_recording_runs_like_a_typed_message(self):
+        with mock.patch('assistant.handlers.transcribe', return_value='نحب كريدي ب 3000 دينار على 12 شهر من صندوق التضامن') as t:
+            res, thread = self.post()
+        self.assertEqual(res.status_code, 202, res.content)
+        self.assertEqual(t.call_args.args[1], 'audio/webm')
+        user_msg = [m for m in thread['messages'] if m['role'] == 'user'][-1]
+        self.assertEqual(user_msg['text'], 'نحب كريدي ب 3000 دينار على 12 شهر من صندوق التضامن')
+        self.assertEqual(thread['action']['tool'], 'credit_request')
+        self.assertEqual(Job.objects.get(kind='ASSISTANT_TURN').payload.get('audio'), None)  # the recording is not kept
+
+    def test_without_gemini_the_assistant_asks_to_write(self):
+        res, thread = self.post()  # no Gemini key in tests
+        self.assertEqual(res.status_code, 202)
+        self.assertEqual(thread['messages'][-1]['text'], NO_TRANSCRIPTION)
+        self.assertIsNone(thread['action'])
+
+    def test_silence_gets_a_not_heard_answer(self):
+        with mock.patch('assistant.handlers.transcribe', return_value=''):
+            _, thread = self.post()
+        self.assertEqual(thread['messages'][-1]['text'], NOT_HEARD)
+
+    def test_rejects_what_is_not_audio(self):
+        res, _ = self.post(content_type='image/png')
+        self.assertEqual(res.status_code, 400)
+
+
+@override_settings(JOBS_ASYNC=False, GEMINI_API_KEY='', REST_FRAMEWORK=NO_THROTTLE)
+class SpeechTests(TestCase):
+    """Tunisian replies read by a Gemini speech model, cached by text."""
+
+    def setUp(self):
+        import tempfile
+        self.media = tempfile.mkdtemp()
+        self.user = User.objects.create_user('s', password='motdepasse1', phone='55111003', role='borrower', first_name='Rim')
+        self.c = APIClient()
+        self.c.force_authenticate(self.user)
+
+    def test_text_is_read_once_then_served_from_cache(self):
+        with self.settings(MEDIA_ROOT=self.media), mock.patch('assistant.handlers.synthesize', return_value=b'RIFFfake') as synth:
+            with self.captureOnCommitCallbacks(execute=True):
+                res = self.c.post('/api/assistant/speech/', {'text': 'عسلامة!'}, format='json')
+            self.assertEqual(res.status_code, 202)
+            key = res.data['key']
+            self.assertEqual(self.c.get(f'/api/assistant/speech/{key}/status/').data['state'], 'SUCCEEDED')
+            audio = self.c.get(f'/api/assistant/speech/{key}/audio/')
+            self.assertEqual((audio.status_code, audio['Content-Type']), (200, 'audio/wav'))
+            self.assertEqual(b''.join(audio.streaming_content), b'RIFFfake')
+            again = self.c.post('/api/assistant/speech/', {'text': 'عسلامة!'}, format='json')
+            self.assertEqual((again.status_code, again.data['key']), (200, key))
+            self.assertEqual(synth.call_count, 1)
+
+    def test_a_narrow_space_in_an_amount_reads_the_same_audio(self):
+        with self.settings(MEDIA_ROOT=self.media), mock.patch('assistant.handlers.synthesize', return_value=b'RIFFfake'):
+            with self.captureOnCommitCallbacks(execute=True):
+                key = self.c.post('/api/assistant/speech/', {'text': 'حتى لـ 10 000 د.ت'}, format='json').data['key']
+            again = self.c.post('/api/assistant/speech/', {'text': 'حتى لـ 10 000 د.ت'}, format='json')
+            self.assertEqual((again.status_code, again.data['key']), (200, key))
+
+    def test_bad_keys_and_texts_are_refused(self):
+        self.assertEqual(self.c.get('/api/assistant/speech/..%2F..%2Fdb/audio/').status_code, 404)
+        self.assertEqual(self.c.post('/api/assistant/speech/', {'text': ''}, format='json').status_code, 400)
+        self.assertEqual(self.c.post('/api/assistant/speech/', {'text': 'x' * 700}, format='json').status_code, 400)
+
+    def test_audio_much_longer_than_its_text_is_refused(self):
+        from assistant.speech import _wav, plausible
+        second = 24000 * 2  # bytes of 16-bit audio at 24 kHz
+        self.assertTrue(plausible(_wav(b'\0' * second, 24000), 'نسمع فيك…'))
+        self.assertFalse(plausible(_wav(b'\0' * 7 * second, 24000), 'نسمع فيك…'))

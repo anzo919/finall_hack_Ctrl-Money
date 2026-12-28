@@ -52,6 +52,25 @@ export function useAssistant() {
     }
   }
 
+  /** A recording the browser couldn't transcribe: the server writes it down, then answers it. */
+  const sendAudio = async (blob, lang = uiLang) => {
+    setError('')
+    setActionError('')
+    const temp = { id: `local-${Date.now()}`, role: 'user', text: '🎤 Message vocal', status: 'pending' }
+    setData((d) => ({ ...d, messages: [...(d?.messages ?? []), temp], action: d?.action }))
+    const form = new FormData()
+    const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'
+    form.append('audio', blob, `message.${ext}`)
+    form.append('lang', lang)
+    try {
+      const { data: res } = await api.post('/assistant/voice/', form)
+      setPendingId(res.message.id)
+    } catch (e) {
+      setError(detail(e))
+      setData((d) => ({ ...d, messages: d.messages.filter((m) => m.id !== temp.id) }))
+    }
+  }
+
   const act = async (path, body) => {
     setBusy(true)
     setActionError('')
@@ -76,7 +95,9 @@ export function useAssistant() {
     error,
     actionError,
     send,
-    answer: (values) => act(`/assistant/actions/${id}/answer/`, { values }),
+    sendAudio,
+    /** `lang`: the panel's language, so a tapped answer keeps the conversation's language. */
+    answer: (values, lang = uiLang) => act(`/assistant/actions/${id}/answer/`, { values, lang }),
     confirm: () => act(`/assistant/actions/${id}/confirm/`),
     cancel: () => act(`/assistant/actions/${id}/cancel/`),
     reset: () => act('/assistant/reset/'),

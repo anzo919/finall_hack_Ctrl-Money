@@ -113,7 +113,7 @@ export function AgentProvider({ children }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [running, stopAgent])
 
-  const runSteps = useCallback(async (/** @type {AgentStep[]} */ steps, { doneLabel = 'Tout est prêt !' } = {}) => {
+  const runSteps = useCallback(async (/** @type {AgentStep[]} */ steps, { doneLabel = 'Tout est prêt !', narrate } = {}) => {
     runId.current += 1
     const id = runId.current
     const alive = () => {
@@ -145,14 +145,23 @@ export function AgentProvider({ children }) {
     setRunning(true)
     let waitedForUser = false
     let lastEl = null // the element of the previous step: if it left the page, the person closed the form
+    // `narrate(label)` reads each step aloud while the robot does it; the next step waits for the voice.
+    let said = null
+    const say = (text) => (narrate && text ? Promise.resolve(narrate(text)).catch(() => {}) : null)
+    const caughtUp = async () => {
+      if (said) await Promise.race([said, new Promise((resolve) => setTimeout(resolve, 12000))])
+      said = null
+      alive()
+    }
     try {
       for (const step of steps) {
-        alive()
+        await caughtUp()
         if (lastEl && (!lastEl.isConnected || !visible(lastEl))) {
           reset()
           return false
         }
         setLabel(step.label ?? '')
+        said = say(step.label)
         if (step.action === 'navigate') {
           lastEl = null
           setState('moving')
@@ -229,10 +238,12 @@ export function AgentProvider({ children }) {
           }
         }
       }
+      await caughtUp()
       activeEl.current = null
       setTarget(null)
       setState('success')
       setLabel(waitedForUser ? 'Merci, c’est envoyé !' : doneLabel)
+      say(waitedForUser ? 'Merci, c’est envoyé !' : doneLabel)
       await sleep(1700)
       reset()
       return true

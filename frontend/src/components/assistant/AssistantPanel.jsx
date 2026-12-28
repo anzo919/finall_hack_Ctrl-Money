@@ -4,31 +4,34 @@ import { cn } from '../../lib/cn'
 import { Alert } from '../ui/Feedback'
 import { ActionCard } from './ActionCard'
 
-function Bubble({ m, onLink, choices, onChoose, busy }) {
+function Bubble({ m, onLink, choices, onChoose, busy, replyText }) {
   const mine = m.role === 'user'
+  const own = mine || Boolean(replyText) // text already in the chosen language: the page translation leaves it alone
   return (
-    <div className={cn('flex flex-col', mine ? 'items-end' : 'items-start')} translate={mine ? 'no' : undefined}>
-      <div className={cn(
+    <div className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
+      <div translate={own ? 'no' : undefined} dir="auto" className={cn(
         'max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-line',
         mine ? 'rounded-ee-md bg-forest-700 text-white' : 'rounded-es-md border border-ink-200 bg-white text-ink-900',
         m.status === 'failed' && 'opacity-60',
       )}>
-        {m.text}
+        {/* a tapped answer (« Fonds solidaire · Tunis ») is shown in the language of the conversation too;
+            typed words are unknown to the dictionary and stay as written */}
+        {!replyText || (mine && !m.lang) ? m.text : replyText(m.text, m.lang)}
       </div>
       {choices?.length > 0 && (
-        <div className="mt-2 flex max-w-[92%] flex-wrap gap-1.5">
+        <div className="mt-2 flex max-w-[92%] flex-wrap gap-1.5" translate={replyText ? 'no' : undefined} dir="auto">
           {choices.map((c) => (
             <button key={c.value} type="button" disabled={busy} onClick={() => onChoose(c.value)} title={c.hint}
               className="cursor-pointer rounded-full border border-forest-700/25 bg-white px-3 py-1.5 text-start text-xs font-semibold text-forest-800 hover:bg-leaf-50 disabled:opacity-50">
-              {c.label}
+              {replyText ? replyText(c.label, m.lang) : c.label}
             </button>
           ))}
         </div>
       )}
       {m.link && (
-        <button type="button" onClick={() => onLink(m.link.to)}
+        <button type="button" onClick={() => onLink(m.link.to)} translate={replyText ? 'no' : undefined}
           className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-leaf-100 px-3 py-1 text-xs font-semibold text-forest-800 hover:bg-leaf-200">
-          {m.link.label} <ArrowRight className="size-3.5" aria-hidden />
+          {replyText ? replyText(m.link.label, m.lang) : m.link.label} <ArrowRight className="size-3.5" aria-hidden />
         </button>
       )}
     </div>
@@ -58,15 +61,19 @@ function VoiceBar({ voice, thinking }) {
 
 /**
  * Slide-over conversation with the assistant: messages, suggestion chips, the action card and the composer.
- * Data and network calls stay with the caller. Pass `voice` (useVoice) to talk with it.
+ * Data and network calls stay with the caller. Pass `voice` (useVoice) to talk with it, and
+ * `replyText(text, lang)` to show the assistant's words in the person's language (each message has its `lang`).
  */
 export function AssistantPanel({
   open, onClose, title = 'Assistant Tamweel+', welcome, messages = [], suggestions = [], action, thinking, busy, error,
-  actionError, onSend, onAnswer, onConfirm, onGuide, onCancel, onReset, onLink, voice,
+  actionError, onSend, onAnswer, onConfirm, onGuide, onCancel, onReset, onLink, voice, replyText,
 }) {
   const [text, setText] = useState('')
   const end = useRef(null)
   const input = useRef(null)
+  // The card speaks the conversation's language, like the replies: the last reply's, else the panel's
+  const cardLang = messages.findLast?.((m) => m.role === 'assistant')?.lang ?? voice?.lang
+  const cardText = replyText ? (s) => replyText(s, cardLang) : undefined
 
   useEffect(() => {
     if (open) end.current?.scrollIntoView({ block: 'end' })
@@ -125,7 +132,7 @@ export function AssistantPanel({
         </header>
 
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
-          <Bubble m={{ role: 'assistant', text: welcome }} onLink={onLink} />
+          <Bubble m={{ role: 'assistant', text: welcome }} onLink={onLink} replyText={replyText} />
           {messages.length === 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
               {suggestions.map((s) => (
@@ -139,7 +146,7 @@ export function AssistantPanel({
           {messages.map((m, i) => {
             // Answer buttons only on the latest question, while the form still waits for it
             const live = i === messages.length - 1 && action && !thinking && m.field && m.field === action.asking
-            return <Bubble key={m.id} m={m} onLink={onLink} busy={busy} choices={live ? m.choices : null}
+            return <Bubble key={m.id} m={m} onLink={onLink} busy={busy} replyText={replyText} choices={live ? m.choices : null}
               onChoose={(value) => onAnswer({ [m.field]: value })} />
           })}
           {voice?.listening && voice.interim && (
@@ -156,7 +163,7 @@ export function AssistantPanel({
             </div>
           )}
           {action && !thinking && (
-            <ActionCard key={`${action.id}-${action.status}`} action={action} busy={busy} error={actionError}
+            <ActionCard key={`${action.id}-${action.status}`} action={action} busy={busy} error={actionError} tr={cardText}
               onAnswer={onAnswer} onConfirm={onConfirm} onGuide={onGuide} onCancel={onCancel} />
           )}
           {error && <Alert tone="error">{error}</Alert>}
@@ -184,8 +191,8 @@ export function AssistantPanel({
             className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-sun-400 focus:ring-4 focus:ring-sun-100 focus:outline-none"
           />
           {voice?.supported && (
-            <button type="button" onClick={voice.listening || voice.conversation ? voice.stopAll : voice.listen} disabled={thinking && !voice.conversation}
-              aria-label={voice.listening ? 'Arrêter l’écoute' : 'Parler à l’assistant'} aria-pressed={voice.listening}
+            <button type="button" onClick={voice.listening ? voice.finish : voice.conversation ? voice.stopAll : voice.listen} disabled={thinking && !voice.conversation}
+              aria-label={voice.listening ? 'Terminer et envoyer' : 'Parler à l’assistant'} aria-pressed={voice.listening}
               className={cn('relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full disabled:opacity-40',
                 voice.listening ? 'bg-red-600 text-white' : 'bg-forest-700 text-white hover:bg-forest-600')}>
               {voice.listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" aria-hidden />}

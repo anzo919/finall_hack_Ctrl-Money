@@ -115,3 +115,51 @@ def normalize(text: str) -> str:
     words = [w if NUMBER_UNIT.match(w) or not (re.search(r'\d', w) and re.search(r'[a-z]', w, re.I)) else w.translate(LEET)
              for w in t.split()]
     return ' '.join(words)
+
+
+# ---------- Which language a message is written in ----------
+
+ARABIC_SCRIPT = re.compile(r'[؀-ۿ]')
+EN_WORDS = {
+    'hello', 'hi', 'hey', 'good', 'morning', 'evening', 'i', "i'm", 'im', 'want', 'would', 'like', 'need', 'loan', 'loans',
+    'borrow', 'my', 'the', 'please', 'how', 'what', 'where', 'when', 'why', 'is', 'are', 'can', 'could', 'you', 'help',
+    'bank', 'guarantor', 'request', 'application', 'apply', 'thanks', 'thank', 'yes', 'no', 'month', 'months', 'year',
+    'years', 'to', 'an', 'me', 'improve', 'check', 'balance', 'wallet', 'cancel', 'with', 'about', 'and', 'of', 'it',
+    'do', 'does', 'project', 'business', 'status', 'okay', 'ok', 'sure', 'thousand', 'dollars', 'fund', 'solidarity',
+}
+FR_WORDS = {
+    'bonjour', 'bonsoir', 'salut', 'merci', 'je', 'veux', 'voudrais', 'un', 'une', 'de', 'du', 'des', 'mon', 'ma', 'mes',
+    'le', 'la', 'les', 'est', 'sur', 'pour', 'avec', 'chez', 'mois', 'ans', 'oui', 'non', 'comment', 'quel', 'quelle',
+    'où', 'ou', 'en', 'et', 'mais', 'demande', 'garant', 'banque', 'projet', 'améliorer', 'ameliorer', 'annuler',
+    'solde', 'fonds', 'vous', 'pouvez', 'peux', 'mille', 'dinars', "j'ai", 'j’ai', 'c’est', "c'est", 'avoir', 'faire',
+}
+TN_LATIN = {
+    'aslema', 'asslema', 'ahla', 'n7eb', 'nheb', 'nhib', 'n7ib', 'kridi', 'kredi', 'chhar', 'chhor', '3la', 'win', 'wsel',
+    'talbi', 'chnowa', 'chnoua', 'barcha', 'ya3tik', 'ya3tek', 'sa7a', 'saha', '5alli', 'khalli', 'bech', 'besh', 'najem',
+    'nejem', 'mta3i', 'mte3i', 'famma', 'fama', 'chkoun', 'kifech', 'kifach', 'labes', 'lbes', 'behi', 'mrigl', 'dinar',
+    'flous', 'dhamen', '9adeh', 'qadeh', 'machrou3', 'el', 'ena', 'inti', 'enti', 'chniya', 'ey', 'eyh', 'la', 'yezzi',
+}
+_WORD = re.compile(r"[a-zà-ÿ0-9’']+")
+
+
+def detect_language(text: str, fallback: str = 'fr') -> str:
+    """'tn', 'en' or 'fr' for a message; `fallback` when it gives no sign (a number, a name)."""
+    if ARABIC_SCRIPT.search(text or ''):
+        return 'tn'
+    words = _WORD.findall((text or '').lower())
+    tn = sum(w in TN_LATIN or bool(re.search(r'[a-z][2357985][a-z]|^[357985][a-z]{2}', w)) for w in words)
+    en = sum(w in EN_WORDS for w in words)
+    fr = sum(w in FR_WORDS for w in words)
+    best = max(tn, en, fr)
+    if best == 0:
+        return fallback
+    if tn == best and tn > 0 and tn >= en:
+        # « la » and « el » are French and Tunisian: Tunisian wins only with a clearly Tunisian word
+        strong = sum(w in TN_LATIN - {'la', 'el', 'ey', 'win', 'dinar'} or bool(re.search(r'[a-z][2357985][a-z]', w)) for w in words)
+        if strong or tn > fr:
+            return 'tn'
+    if en == best and en > fr:
+        return 'en'
+    if fr == best and fr > en:
+        return 'fr'
+    return fallback

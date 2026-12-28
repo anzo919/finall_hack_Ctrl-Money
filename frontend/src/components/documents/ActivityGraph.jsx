@@ -139,7 +139,12 @@ function Quality({ q, audience }) {
             {COVERAGE_STEPS.map((s, i) => <span key={s} className={cn('h-1.5 w-6 rounded-full', i <= step ? 'bg-forest-600' : 'bg-cream-200')} />)}
           </span>
         </p>
-        <p className="mt-1.5 text-[11px] text-ink-500">{c.parts.map((p) => `${p.label} : ${p.value}`).join(' · ')}</p>
+        {/* each label and value in its own element, so the page translation knows them */}
+        <p className="mt-1.5 text-[11px] text-ink-500">
+          {c.parts.map((p, i) => (
+            <span key={p.label}>{i > 0 && ' · '}<span>{p.label}</span> : <span>{p.value}</span></span>
+          ))}
+        </p>
         <p className="mt-1.5 text-xs text-ink-700">
           {audience === 'lender'
             ? 'Montants constatés sur les pièces fournies par l’emprunteur, qui ne représentent pas toute son activité. Une couverture partielle n’est pas un signal de risque.'

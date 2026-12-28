@@ -83,9 +83,10 @@ def _call(client, model, contents, timeout):
     return box.get('text', '')
 
 
-def generate_json(prompt: str, files=()):
+def generate_json(prompt: str, files=(), models=None, timeout=None):
     """
     files: iterable of (bytes, mime_type). Returns the parsed JSON object.
+    models: the models to try in order (default: GEMINI_MODEL, then FALLBACK_MODEL).
     Raises AIUnavailable when no key is configured or every model fails.
     """
     if not ai_available():
@@ -93,11 +94,11 @@ def generate_json(prompt: str, files=()):
 
     client = _client()
     contents = [prompt] + [_part(data, mime) for data, mime in files]
-    models = [settings.GEMINI_MODEL] + ([settings.FALLBACK_MODEL] if settings.FALLBACK_MODEL else [])
+    models = models or [settings.GEMINI_MODEL] + ([settings.FALLBACK_MODEL] if settings.FALLBACK_MODEL else [])
     last = None
     for model in dict.fromkeys(m for m in models if m):
         try:
-            return parse_json(_call(client, model, contents, settings.AI_TIMEOUT_SECONDS))
+            return parse_json(_call(client, model, contents, timeout or settings.AI_TIMEOUT_SECONDS))
         except Exception as exc:  # noqa: BLE001
             logger.warning('AI model %s failed: %s', model, exc)
             last = exc

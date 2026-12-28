@@ -50,13 +50,11 @@ Then open http://localhost:5173. The API address defaults to `http://127.0.0.1:8
 
 When `GEMINI_API_KEY` in `backend/.env` is empty, document analysis uses a deterministic offline extractor, so the demo works without a key. The analysis screen shows which engine ran.
 
-The offline extractor recognises a piece by its file name (`cin`, `patente`, `steg`, `sonede`, `ccp`, `cahier`/`ventes`, anything else is a supplier invoice). To get matching demo pieces for a borrower, all stamped SPÉCIMEN:
+The demo documents are in `demo/`: a CIN (both faces), two supplier invoices, a sales book page, a STEG bill and a patente, for Nour, a grocer in Ariana. Analysis reads them for real with a Gemini key.
 
-```powershell
-cd backend; .venv\Scripts\python manage.py demo_pieces --phone 22111222 --out ..\demo\pieces
-```
+The offline extractor recognises a piece by its file name (`cin`, `patente`, `steg`, `sonede`, `ccp`, `cahier`/`ventes`, anything else is a supplier invoice). `manage.py demo_pieces --phone <phone> --out <folder>` draws placeholder pieces stamped SPÉCIMEN if you need a set that matches a borrower without a key.
 
-Upload them with a voice note on **Mes documents** to fill the five pillars of the activity graph.
+Upload the documents with a voice note on **Mes documents** to fill the five pillars of the activity graph.
 
 ## Demo accounts
 
@@ -98,7 +96,7 @@ Every demo account uses the password `demo1234`. The login page also has one-cli
 11. The **Association** (71000001) runs the month's allocation. The pool funds the Kairouan social requests in priority order, skipping any it can't cover in full. With the seed's 7 950 TND it funds Mohamed (4 500) and Youssef (2 200). Fatma's 3 000 TND request waits for next month.
 12. Any borrower can do steps 3, 5 and the bank check by asking the **Assistant** (bottom right), for example « Je voudrais un crédit de 4000 dinars chez Enda sur 18 mois ». It asks its questions one at a time, fills the form and sends nothing before « Confirmer ».
 13. The robot at the bottom right runs flows in the real pages: guided tour, solidarity request, garant, bank. It fills the fields and stops on the send button for you to click. « Arrêter » or Escape stops it.
-14. The **FR / تونسي** switch in the top bar shows the whole site in Tunisian, right to left. In the assistant, the micro button takes French, English or Tunisian (« n7eb kridi b 3000 dinar »), and the assistant reads its replies aloud. Dictation needs Chrome or Edge.
+14. The **FR / تونسي** switch in the top bar shows the whole site in Tunisian, right to left. In the assistant, the micro button takes French, English or Tunisian (« n7eb kridi b 3000 dinar »), and the assistant reads its replies aloud. The robot also says each step aloud as it does it. When the browser's own dictation doesn't work (Edge, Brave, Avast, or HTTPS filtering by an antivirus), the recording is transcribed by Gemini on the server.
 
 ## Checks
 

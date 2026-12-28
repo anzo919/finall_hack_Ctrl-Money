@@ -7,6 +7,7 @@
  *
  * Switching language reloads the page: the choice is read once, before React renders.
  */
+import { EN, EN_PATTERNS } from './en'
 import { TN, TN_PATTERNS } from './tn'
 
 const KEY = 'tamweel.lang'
@@ -36,12 +37,16 @@ export function setLang(id) {
 
 const clean = (t) => String(t).replace(/[  ]/g, ' ').replace(/'/g, '’').replace(/\s+/g, ' ').trim()
 
-const EXACT = new Map(Object.entries(TN).map(([k, v]) => [clean(k), v]))
+/** Target languages: the whole site in Tunisian; English only for the assistant's conversation. */
+const TABLES = {
+  tn: { exact: new Map(Object.entries(TN).map(([k, v]) => [clean(k), v])), patterns: TN_PATTERNS },
+  en: { exact: new Map(Object.entries(EN).map(([k, v]) => [clean(k), v])), patterns: EN_PATTERNS },
+}
 
-function one(t) {
-  const hit = EXACT.get(t)
+function one(t, table) {
+  const hit = table.exact.get(t)
   if (hit != null) return hit
-  for (const [re, rep] of TN_PATTERNS) {
+  for (const [re, rep] of table.patterns) {
     if (re.test(t)) return t.replace(re, rep)
   }
   return null
@@ -50,21 +55,51 @@ function one(t) {
 /** Keeps the spaces around a text node (« Fonds solidaire de » + region). */
 const keep = (raw, text) => raw.match(/^\s*/)[0] + text + raw.match(/\s*$/)[0]
 
-/** French → Tunisian when the interface is in Tunisian; the text as it is otherwise or when unknown. */
+/**
+ * In right-to-left text a plain space between two numbers is read as right to left, so « 50 000 »
+ * shows as « 000 50 ». A narrow no-break space is a number separator for the browser: the amount
+ * keeps its order and never wraps.
+ */
+export const keepNumbers = (text) => (typeof text === 'string'
+  ? text.replace(/(\d)[  ](?=\d{3}(?!\d))/g, '$1 ').replace(/(\d) (?=د\.ت)/g, '$1 ') // and « د.ت » stays with its amount
+  : text)
+
+/** French → `to` (default: the interface language). The text as it is for French or when unknown. */
 export function translate(text, to = lang) {
-  if (to !== 'tn' || !text || !/[A-Za-zÀ-ÿ]/.test(text)) return text
+  const out = translateWords(text, to)
+  return to === 'tn' ? keepNumbers(out) : out
+}
+
+function translateWords(text, to) {
+  const table = TABLES[to]
+  if (!table || !text || !/[A-Za-zÀ-ÿ]/.test(text)) return text
   const t = clean(text)
-  const whole = one(t)
+  const whole = one(t, table)
   if (whole != null) return keep(text, whole)
-  const parts = t.split(/(?<=[.!?…])\s+/)
+  // Sentence by sentence, joining neighbours when a longer phrase is known (« À quoi servira ce
+  // crédit ? Une phrase suffit. » is one entry; « Reprenons : » + a question are two).
+  const parts = t.split(/(?<=[.!?…:])\s+/)
   if (parts.length < 2) return text
+  const out = []
   let hit = false
-  const out = parts.map((p) => {
-    const r = one(p)
-    if (r == null) return p
-    hit = true
-    return r
-  })
+  for (let i = 0; i < parts.length;) {
+    let done = false
+    for (let j = parts.length; j > i; j -= 1) {
+      if (i === 0 && j === parts.length) continue // the whole text was tried above
+      const r = one(parts.slice(i, j).join(' '), table)
+      if (r != null) {
+        out.push(r)
+        hit = true
+        i = j
+        done = true
+        break
+      }
+    }
+    if (!done) {
+      out.push(parts[i])
+      i += 1
+    }
+  }
   return hit ? keep(text, out.join(' ')) : text
 }
 

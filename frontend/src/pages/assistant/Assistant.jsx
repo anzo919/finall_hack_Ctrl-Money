@@ -20,33 +20,49 @@ export function Assistant() {
   const { refreshUser } = useAuth()
   const a = useAssistant()
   const agent = useAgent()
-  const voice = useVoice({ defaultLang: lang, onHeard: (text, spoken) => a.send(text, spoken) })
+  const voice = useVoice({
+    defaultLang: lang,
+    onHeard: (text, spoken) => a.send(text, spoken),
+    onAudio: (blob, spoken) => a.sendAudio(blob, spoken),
+  })
 
-  // Read each new reply aloud. In a voice conversation, listen again after it, unless the card now
-  // waits for a click (« Confirmer »). The replies already there when the panel opens are not read.
+  // Each reply is shown and read in the language the person wrote in (the server tells it, `m.lang`):
+  // French, English or Tunisian. The welcome follows the language chosen in the panel. Tunisian is
+  // read by Gemini's voice (the French text is the fallback when it can't be had).
+  const replyText = (t, l) => translate(t, l ?? voice.lang)
+  const spoken = (t, l) => {
+    const to = l ?? voice.lang
+    return [translate(t, to), to, t]
+  }
+
+  // Read each new reply aloud. The microphone does not reopen by itself: the person presses it to
+  // answer. The replies already there when the panel opens are not read.
   const messages = a.data?.messages
   const last = messages?.[messages.length - 1]
-  const spoken = useRef(undefined)
+  const spokenId = useRef(undefined)
   const live = useRef({})
   useEffect(() => {
-    live.current = { voice, action: a.data?.action, open }
+    live.current = { voice, open, spoken }
   })
   useEffect(() => {
     if (!last) return
-    if (spoken.current === undefined || last.role !== 'assistant' || last.id === spoken.current) {
-      if (last.role === 'assistant' || spoken.current === undefined) spoken.current = last.id
+    if (spokenId.current === undefined || last.role !== 'assistant' || last.id === spokenId.current) {
+      if (last.role === 'assistant' || spokenId.current === undefined) spokenId.current = last.id
       return
     }
-    spoken.current = last.id
-    const { voice: v, action, open: isOpen } = live.current
+    spokenId.current = last.id
+    const { voice: v, open: isOpen, spoken: toSay } = live.current
     if (!isOpen) return
-    v.speak(translate(last.text), () => {
-      const now = live.current
-      if (now.voice.conversation && now.open && now.action?.status !== 'ready') now.voice.listen()
-      else now.voice.endConversation()
-    })
-    if (action?.status === 'ready') v.endConversation()
+    const [words, wordsLang, fallback] = toSay(last.text, last.lang)
+    v.speak(words, () => v.endConversation(), wordsLang, fallback) // the person presses the mic again to answer
   }, [last])
+
+  // When the robot stops (done, « Arrêter », Escape), its voice stops too.
+  const wasRunning = useRef(false)
+  useEffect(() => {
+    if (wasRunning.current && !agent.isRunning) live.current.voice?.stopAll()
+    wasRunning.current = agent.isRunning
+  }, [agent.isRunning])
 
   const openChat = () => {
     a.start()
@@ -55,7 +71,10 @@ export function Assistant() {
   const guide = async (steps) => {
     voice.stopAll()
     setOpen(false)
-    await agent.runSteps(steps)
+    // The robot speaks the conversation's language: the last reply's, else the panel's
+    const convLang = a.data?.messages?.findLast((m) => m.role === 'assistant')?.lang
+    voice.prefetch([...steps.map((s) => s.label), 'Tout est prêt !', 'Merci, c’est envoyé !'].map((l) => spoken(l, convLang)[0]))
+    await agent.runSteps(steps, { narrate: (label) => voice.say(...spoken(label, convLang)) })
     refreshUser?.()
   }
 
@@ -77,6 +96,7 @@ export function Assistant() {
           setOpen(false)
         }}
         voice={voice}
+        replyText={replyText}
         welcome={a.data?.welcome ?? 'Bonjour ! Que voulez-vous faire ?'}
         messages={a.data?.messages}
         suggestions={a.data?.suggestions}
@@ -85,8 +105,8 @@ export function Assistant() {
         busy={a.busy}
         error={a.error}
         actionError={a.actionError}
-        onSend={a.send}
-        onAnswer={a.answer}
+        onSend={(t) => a.send(t, voice.lang)}
+        onAnswer={(values) => a.answer(values, voice.lang)}
         onConfirm={async () => {
           if (await a.confirm()) refreshUser?.()
         }}
